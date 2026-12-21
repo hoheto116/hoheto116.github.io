@@ -10,12 +10,12 @@ export default function SpatialCanvasPage() {
       <p>部屋の寸法をもとに家具を配置し、複数のレイアウトと商品候補、購入予定額を比較できるWebアプリです。</p>
       <div className="screen-grid" aria-label="デモのサンプル画面">
         <figure>
-          <img src="/images/spatial-canvas/demo-2d.jpg" alt="合成サンプルの仕事案を2D平面図で編集する画面" width={822} height={762} style={{ width: '100%', height: 'auto' }} />
-          <figcaption>2D — 寸法や動線を確認しながら家具を配置する。</figcaption>
+          <img src="/images/spatial-canvas/demo-2d.jpg" alt="合成サンプルに椅子とソファを追加した2D編集例" width={1440} height={900} style={{ width: '100%', height: 'auto' }} />
+          <figcaption>2D — 家具を配置した合成サンプルの編集例。</figcaption>
         </figure>
         <figure>
-          <img src="/images/spatial-canvas/demo-3d.jpg" alt="同じ合成サンプルの仕事案をアイソメ3Dで表示した画面" width={822} height={762} style={{ width: '100%', height: 'auto' }} />
-          <figcaption>3D — 家具の高さや空間の見え方を確認する。</figcaption>
+          <img src="/images/spatial-canvas/demo-3d.jpg" alt="同じ合成編集例をアイソメ3Dで表示した画面" width={1440} height={900} style={{ width: '100%', height: 'auto' }} />
+          <figcaption>3D — 同じ配置案を立体表示で確認する。</figcaption>
         </figure>
       </div>
       <a className="button" href={demo}>操作デモを開く →</a>
@@ -24,11 +24,23 @@ export default function SpatialCanvasPage() {
     <section>
       <h2>開発背景</h2>
       <p>家具の購入を検討する際、間取り、家具の寸法、候補商品、予算を別々に管理すると、配置案を比較しにくくなります。空間の設計と商品選びを同じモデルで扱い、試行錯誤の過程を残すことを目指しました。</p>
+      <h2>PC・スマートフォン共通のキャンバス編集</h2>
+      <p>キャンバスを中心に、間取り・案、家具、商品、マイセット、予算を必要なときだけ開く構成です。PCは上部ツールバーとサイドパネル、スマートフォンの縦向きは下部ツールバーと開閉式パネルを使います。</p>
+      <div className="screen-grid" aria-label="スマートフォンでの操作例">
+        <figure style={{ maxWidth: 300, marginInline: 'auto' }}>
+          <img src="/images/spatial-canvas/demo-mobile-tools.jpg" alt="間取りを表示したまま家具ツールを開くスマートフォン画面" width={390} height={844} style={{ width: '100%', height: 'auto' }} />
+          <figcaption>家具 — 一覧から選び、床面をタップして配置。</figcaption>
+        </figure>
+        <figure style={{ maxWidth: 300, marginInline: 'auto' }}>
+          <img src="/images/spatial-canvas/demo-mobile-details.jpg" alt="家具を選択し設定パネルを開いたスマートフォン画面" width={390} height={844} style={{ width: '100%', height: 'auto' }} />
+          <figcaption>詳細 — 家具を選び、寸法や位置を編集。</figcaption>
+        </figure>
+      </div>
       <h2>デモの体験方法</h2>
       <ol>
-        <li>「仕事案」でデスクをドラッグし、2Dから3Dへ切り替える。3Dでも家具を床面に沿って直接移動できる。</li>
-        <li>「商品・セット」でマイセットと配置案を複製する。</li>
-        <li>商品候補を変更し、元の案と購入予定額を比較する。</li>
+        <li>「家具」から椅子などを選び、床面をタップまたはクリックして配置する。</li>
+        <li>家具をドラッグし、2D／3Dを切り替える。選択した家具は「詳細」で寸法・位置などを設定できる。</li>
+        <li>「マイセット」で配置案を複製し、「商品」で候補を変更、「予算」でセット単位の予算と購入予定の既知小計を比較する。</li>
       </ol>
       <p>デモ内の操作で、合成サンプルに戻すことができます。</p>
     </section>
@@ -44,7 +56,7 @@ export default function SpatialCanvasPage() {
     </section>
     <section>
       <h2>設計とAI活用</h2>
-      <p>複数の間取り・配置案、手動の商品登録、独立利用を維持する方針を開発者の要件として記録しています。Codex向け作業指針には要件ID・変更・受入条件・テストを対応づけるルールを設けています。個々の技術手法の発案や実装支援の帰属は確認できる記録の範囲で区別します。</p>
+      <p>複数の間取り・配置案、手動の商品登録、独立利用を維持する方針に加え、PCとスマートフォンに共通するキャンバス中心の編集体験は開発者の提案・判断を起点にしています。AIによる実装支援でUIを改修し、既存機能とマウス・タッチ操作を自動検証しました。Codex向け作業指針には要件ID・変更・受入条件・テストを対応づけるルールを設けています。個々の技術手法の発案や実装支援の帰属は確認できる記録の範囲で区別します。</p>
       <h2>今後の発展構想</h2>
       <p>現在の配置・商品候補・マイセットの仕組みを、空間設計から購入意思決定、暮らしの予算計画までつなぐプロダクトへ発展させたいと考えています。</p>
       <h3>家具ごとの予算と具体的な商品への置き換え</h3>

@@ -29,3 +29,185 @@
 
 /* Public demo notice: keep application editor layout separate. */
 .demo-banner{display:flex;gap:14px 32px;justify-content:space-between;align-items:center;flex-wrap:wrap;padding:14px 30px;background:#eaf0e8;border-bottom:1px solid #d6e1d5;color:#263d3a}.demo-banner-copy{flex:1;min-width:min(260px,100%)}.demo-banner-copy strong{font-size:14px}.demo-banner-copy p{margin:4px 0;font-size:12px;line-height:1.5}.demo-banner-actions{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.demo-banner-actions a{font-size:12px;color:#315f50;text-underline-offset:3px}.demo-banner-actions button{border:1px solid #a9b8a8;border-radius:8px;padding:8px 12px;background:#fffefa;font-size:12px;cursor:pointer}.demo-banner-actions button:disabled{opacity:.65;cursor:default}.demo-banner-actions [role=status]{font-size:12px;color:#6e4c38;max-width:300px}@media(max-width:680px){.demo-banner{padding:12px 16px;gap:8px}.demo-banner-actions{gap:8px}}
+
+/* Canvas-first editor: one interaction model, responsive tool overlays. */
+html,body{height:100%;overflow:hidden}
+body{display:flex;flex-direction:column;min-height:0;height:100vh;height:100dvh}
+#app{flex:1;min-height:0;min-width:0;display:flex}
+.unified-shell{width:100%;height:100%;min-height:0;display:grid;grid-template-rows:auto auto minmax(0,1fr);overflow:hidden}
+.unified-shell .topbar{height:58px;padding:0 20px;gap:20px}
+.unified-shell .brand{min-width:0}
+.unified-shell .top-actions{gap:8px}
+.unified-shell .top-actions .icon-button{width:40px;height:40px}
+.unified-shell .button-save{height:40px}
+.studio-toolbar{display:flex;align-items:center;gap:5px;min-width:0;padding:5px 20px;background:var(--paper);border-bottom:1px solid var(--line);z-index:3}
+.studio-toolbar button{display:flex;align-items:center;justify-content:center;gap:8px;min-height:42px;padding:7px 15px;border:1px solid transparent;border-radius:8px;background:transparent;color:#5d7167;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap}
+.studio-toolbar button:hover,.studio-toolbar button.active{background:#e8eee6;color:#304b43;border-color:#d6e1d4}
+.studio-toolbar button:disabled{opacity:.35;cursor:default}
+.studio-toolbar .toolbar-spacer{flex:1}
+.unified-workspace{display:block;position:relative;min-height:0;min-width:0;height:100%;overflow:hidden}
+.unified-editor{height:100%;display:flex;flex-direction:column;min-height:0;min-width:0;padding:0 20px 8px}
+.unified-editor .editor-toolbar{height:auto;min-height:54px;flex:0 0 auto;flex-direction:row;justify-content:space-between;align-items:center;padding:5px 0}
+.unified-editor .toolbar-right{width:auto;min-width:0;gap:8px}
+.unified-editor .select-wrap{height:40px;width:170px;max-width:170px}
+.unified-editor .select-wrap select{font-size:12px}
+.unified-editor .view-toggle{margin:0;flex:none}
+.unified-editor .view-toggle button{font-size:12px;width:44px;min-height:32px;padding:5px}
+.editor-size{font-size:12px;color:#64766b;white-space:nowrap}
+.unified-editor .canvas-wrap{flex:1;min-height:0;display:flex;flex-direction:column;width:100%;max-width:none;margin:0}
+.unified-editor .canvas-card{flex:1;min-height:0;display:flex;flex-direction:column}
+.unified-editor .canvas-topline{min-height:46px;height:auto;flex-shrink:0;gap:5px;padding:3px 12px}
+.unified-editor .canvas-tool{min-width:37px;width:37px;height:37px;font-size:20px}
+.unified-editor .canvas-actions{display:flex;gap:4px}
+.unified-editor .fit-button,.unified-editor .simplified-toggle{display:flex;align-items:center;justify-content:center;width:auto;padding:0 9px;gap:5px;font-size:12px;white-space:nowrap}
+.unified-editor .zoom-label{font-size:12px;color:#50655a;min-width:42px;text-align:center;font-variant-numeric:tabular-nums}
+.unified-editor .canvas-stage{flex:1;position:relative;min-height:0;max-height:none;height:auto;overflow:hidden;touch-action:none}
+.unified-editor .room-canvas{position:absolute;inset:0;width:100%;height:100%;max-width:none;max-height:none;min-height:0;touch-action:none}
+.canvas-stage.mode-pan,.canvas-stage.mode-pan .furniture{cursor:grab}
+.canvas-stage.placing .floor-shape{cursor:crosshair}
+.canvas-stage.placing .furniture{cursor:not-allowed}
+.unified-editor .canvas-footer{flex:none;min-height:31px;padding:5px 12px;font-size:11px}
+.workspace-status{flex:none;min-height:36px;display:flex;align-items:center;gap:10px;justify-content:space-between;color:#576b60;font-size:12px;padding:2px 4px}
+.workspace-status button{border:0;background:none;border-radius:6px;padding:7px 9px;font-size:12px;font-weight:600;cursor:pointer}
+.workspace-status button:hover{background:#e3ebe1}
+.workspace-status .check-status{color:#42674b}
+.workspace-status .check-status.attention{color:#8b5e2c}
+.workspace-status small{font-weight:400;color:#6e7f73}
+.selection-bar,.placement-bar{position:absolute;z-index:2;bottom:12px;left:50%;transform:translateX(-50%);display:flex;align-items:center;justify-content:center;gap:7px;padding:6px 8px;border:1px solid #d8e2d7;border-radius:12px;background:rgba(255,254,250,.97);box-shadow:0 6px 25px #263d3a22;max-width:calc(100% - 18px);width:max-content}
+.selection-bar>div{display:flex;flex-direction:column;gap:2px;padding-inline:6px}
+.selection-bar strong,.placement-bar strong{font-size:13px;white-space:nowrap}
+.selection-bar small,.placement-bar span{font-size:11px;color:#65776b}
+.selection-bar button,.placement-bar button{display:flex;align-items:center;justify-content:center;gap:4px;min-height:38px;padding:5px 9px;border:1px solid #dce4d9;border-radius:7px;background:#f2f5ef;cursor:pointer;font-size:12px;white-space:nowrap}
+.tool-panel{position:absolute;z-index:4;right:31px;top:63px;bottom:47px;width:360px;max-width:calc(100% - 34px);min-height:0;height:auto;order:unset;display:flex;flex-direction:column;overflow:hidden;border:1px solid #dce4d9;border-radius:13px;background:rgba(255,254,250,.98);box-shadow:0 12px 44px #263d3a38}
+.panel-header{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 13px;flex:none;border-bottom:1px solid var(--line)}
+.panel-header h2{font-size:16px;margin:0;font-weight:700;outline:none}
+.panel-header .icon-button{display:grid;place-items:center;width:40px;height:40px}
+.sheet-handle{display:none}
+.tool-panel .inspector-content{display:block;flex:1;min-height:0;padding:14px 16px 20px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;touch-action:pan-y}
+.tool-panel .inspector-section{margin:0 0 18px;padding-bottom:16px}
+.tool-panel h2,.tool-panel h3{font-size:14px}
+.tool-panel .panel-help,.tool-panel .panel-notice p{font-size:13px;line-height:1.6;color:#566c60;margin:0 0 12px}
+.tool-panel .panel-notice{border:1px solid #e6decf;background:#fbf5e9;padding:10px;border-radius:8px;margin-bottom:12px}
+.tool-panel .form-stack label,.tool-panel .field-grid label,.tool-panel .catalog-item>span:nth-child(2){font-size:13px}
+.tool-panel input:not([type=checkbox]),.tool-panel select,.tool-panel textarea{min-height:40px;font-size:14px}
+.tool-panel .button,.tool-panel .catalog-item{min-height:42px;font-size:13px}
+.tool-panel .catalog-item{min-height:90px;gap:6px;padding:8px 4px}
+.tool-panel .catalog-item small,.tool-panel .micro-hint,.tool-panel .validation-note,.tool-panel .issue-item small,.tool-panel .issue-empty small{font-size:11px;line-height:1.5}
+.tool-panel .furniture-icon{width:28px;height:28px}
+.tool-panel .issue-item strong,.tool-panel .issue-empty strong{font-size:12px}
+.tool-panel .project-plans .list-heading,.tool-panel .project-plans .plan-list,.tool-panel .project-plans .layout-list{display:flex}
+.tool-panel .project-plans .list-heading{align-items:center;justify-content:space-between;padding:8px 0}
+.tool-panel .project-plans .plan-list,.tool-panel .project-plans .layout-list{flex-direction:column;gap:6px}
+.tool-panel .plan-row,.tool-panel .layout-row{min-height:46px;width:100%;text-align:left}
+.tool-panel .plan-row strong,.tool-panel .layout-row strong{font-size:13px}
+.tool-panel .plan-row small,.tool-panel .layout-row small{display:block;font-size:11px}
+.panel-products .commerce-list,.panel-products .set-fields,.panel-products .confirm-box{display:none}
+.panel-sets .commerce-products,.panel-sets .product-choice{display:none}
+.budget-overview{padding:16px;background:#eff4eb;border-radius:10px;display:flex;flex-direction:column;gap:8px;margin:0 0 14px}
+.budget-overview>span,.budget-overview>small,.budget-overview>div{font-size:12px;color:#566c60}
+.budget-overview>strong{font-size:26px;letter-spacing:-.035em}
+.budget-overview>div,.budget-items>div{display:flex;justify-content:space-between;align-items:center;gap:10px;border-top:1px solid #dce4d9;padding-top:8px}
+.budget-overview .over-budget{color:#9b554a}
+.budget-items>div{font-size:12px;padding:10px 0}
+.budget-items small{display:block;color:#718275;font-size:11px}
+@media(max-width:720px){
+  .unified-shell{grid-template-rows:auto minmax(0,1fr) auto}
+  .unified-shell .topbar{grid-row:1;height:53px;padding:0 8px;gap:6px}
+  .unified-shell .brand-mark{width:30px;height:30px}
+  .unified-shell .brand-copy strong{font-size:12px;white-space:nowrap}
+  .unified-shell .brand-copy small{display:none}
+  .unified-shell .brand{gap:5px}
+  .unified-shell .save-indicator{font-size:0;margin:0}
+  .unified-shell .top-actions{gap:2px}
+  .unified-shell .top-actions .icon-button{width:36px;height:42px}
+  .unified-shell .button-save{height:42px;min-width:61px;padding:0 8px}
+  .unified-shell .button-save span{margin-right:1px}
+  .unified-shell .project-pill{display:none}
+  .studio-toolbar{grid-row:3;justify-content:stretch;gap:2px;padding:4px 4px max(4px,env(safe-area-inset-bottom));border-bottom:0;border-top:1px solid var(--line)}
+  .studio-toolbar button{flex:1;min-width:0;min-height:56px;flex-direction:column;gap:3px;font-size:11px;padding:4px 1px;border-radius:9px}
+  .studio-toolbar .panel-hide,.studio-toolbar .toolbar-spacer{display:none}
+  .unified-workspace{grid-row:2}
+  .unified-editor{padding:0 6px 2px}
+  .unified-editor .editor-toolbar{min-height:47px;padding:3px 0}
+  .unified-editor .toolbar-right{width:100%;gap:4px}
+  .unified-editor .select-wrap{width:auto;max-width:none;flex:1;height:40px}
+  .unified-editor .select-wrap select{font-size:12px;padding-left:6px;padding-right:19px}
+  .unified-editor .view-toggle button{width:36px;min-height:33px}
+  .editor-size{display:none}
+  .unified-editor .canvas-topline{padding:2px 4px;gap:2px}
+  .unified-editor .canvas-tools,.unified-editor .canvas-actions{gap:1px}
+  .unified-editor .canvas-tool{width:37px;min-width:37px;height:42px}
+  .unified-editor .fit-button,.unified-editor .simplified-toggle{width:37px;min-width:37px;padding:0;font-size:18px}
+  .unified-editor .fit-button span,.unified-editor .simplified-toggle span{display:none}
+  .unified-editor .zoom-label{min-width:36px;font-size:11px}
+  .unified-editor .canvas-footer{font-size:10px;min-height:26px;padding:4px 6px}
+  .workspace-status{font-size:10px;gap:2px;min-height:32px;padding:0}
+  .workspace-status button{font-size:10px;padding:6px 4px;white-space:nowrap}
+  .workspace-status small{display:none}
+  .tool-panel{top:auto;bottom:4px;left:6px;right:6px;width:auto;max-width:none;height:min(64%,520px);border-radius:15px 15px 10px 10px}
+  .panel-header{padding:4px 12px;min-height:48px;position:relative}
+  .sheet-handle{display:block;width:32px;height:3px;background:#cdd6cd;border-radius:3px;position:absolute;top:4px;left:50%;transform:translateX(-50%)}
+  .tool-panel .inspector-content{padding:12px}
+  .tool-panel input:not([type=checkbox]),.tool-panel select,.tool-panel textarea{min-height:44px;font-size:16px}
+  .tool-panel .button{min-height:44px}
+  .selection-bar,.placement-bar{bottom:6px;gap:4px;padding:4px;flex-wrap:wrap}
+  .selection-bar button,.placement-bar button{min-height:42px;font-size:11px;padding:5px 7px}
+  .selection-bar strong,.placement-bar strong{font-size:12px}
+  .selection-bar small,.placement-bar span{font-size:10px}
+  .selection-bar>div{padding-inline:2px}
+  .unified-shell .toast{bottom:76px}
+}
+@media(max-height:500px) and (min-width:721px){
+  .unified-shell .topbar{height:45px}
+  .studio-toolbar{padding-block:2px}
+  .studio-toolbar button{min-height:34px;padding-block:3px}
+  .unified-editor .editor-toolbar{min-height:43px}
+  .tool-panel{top:47px;bottom:35px}
+}
+/* The public demo includes a notice outside the application root. */
+.demo-banner{flex:0 0 auto;padding:8px 20px;gap:8px 16px}
+.demo-banner-copy p{margin:2px 0}
+@media(max-width:720px){
+  .demo-banner{padding:6px 9px;gap:4px}
+  .demo-banner-copy strong{font-size:12px}
+  .demo-banner-copy p{font-size:10px;line-height:1.4}
+  .demo-banner-actions{gap:8px}
+  .demo-banner-actions a,.demo-banner-actions button{font-size:11px}
+  .demo-banner-actions button{padding:4px 8px;min-height:31px}
+}
+/* Landscape phones: use horizontal space for a vertical tool rail. */
+@media(max-height:500px) and (min-width:721px){
+  .demo-banner{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;padding:4px 10px}
+  .demo-banner-copy{min-width:0}
+  .demo-banner-copy strong{font-size:11px}
+  .demo-banner-copy p{font-size:10px;line-height:1.3;margin:1px 0}
+  .demo-banner-actions{flex-direction:column;align-items:flex-end;gap:3px}
+  .demo-banner-actions a,.demo-banner-actions button{font-size:10px}
+  .demo-banner-actions button{padding:3px 8px}
+  .unified-shell{grid-template-columns:68px minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
+  .unified-shell .topbar{grid-area:1/1/2/3;height:42px;padding:0 10px}
+  .unified-shell .brand-mark{width:30px;height:30px}
+  .unified-shell .brand-copy small{display:none}
+  .studio-toolbar{grid-area:2/1/3/2;flex-direction:column;align-items:stretch;padding:3px;gap:3px;border-top:0;border-bottom:0;border-right:1px solid var(--line)}
+  .studio-toolbar button{flex:1;min-height:0;padding:2px 0;flex-direction:column;gap:1px;font-size:10px}
+  .studio-toolbar button svg{width:17px;height:17px}
+  .studio-toolbar .toolbar-spacer,.studio-toolbar .panel-hide{display:none}
+  .unified-workspace{grid-area:2/2/3/3}
+  .unified-editor{padding:0 6px 2px}
+  .unified-editor .editor-toolbar{min-height:36px;padding:2px 0}
+  .unified-editor .select-wrap{height:34px}
+  .unified-editor .view-toggle button{min-height:25px}
+  .unified-editor .canvas-topline{min-height:36px;padding:1px 6px}
+  .unified-editor .canvas-tool{height:33px}
+  .unified-editor .canvas-footer{min-height:23px;padding:2px 6px;font-size:10px}
+  .workspace-status{min-height:26px;padding:0;font-size:10px}
+  .workspace-status button{padding:4px;font-size:10px}
+  .tool-panel{top:40px;right:12px;bottom:31px;width:310px}
+}
+/* Keep the room visible above the phone sheet without resizing the canvas on open. */
+@media(max-width:720px) and (orientation:portrait){
+  .unified-editor .room-canvas{height:min(100%,calc(68vw + 36px));bottom:auto}
+  .tool-panel{height:min(43%,390px)}
+  .panel-furniture .furniture-library .section-heading{display:none}
+  .panel-furniture .catalog-item{min-height:77px}
+}
