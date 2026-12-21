@@ -1,0 +1,244 @@
+[
+  {
+    "documentId": "layout-a",
+    "revisionId": "lr-a",
+    "version": 1,
+    "parentRevisionId": null,
+    "forkedFromRevisionId": null,
+    "body": {
+      "schemaVersion": 1,
+      "name": "仕事案",
+      "floorPlanRevisionId": "fpr-a",
+      "slots": [
+        {
+          "id": "desk",
+          "type": "desk",
+          "modelKey": "desk",
+          "pose": {
+            "xMm": 2400,
+            "yMm": 0,
+            "zMm": 2800,
+            "yawMilliDeg": 0
+          },
+          "dimensions": {
+            "widthMm": 1200,
+            "depthMm": 600,
+            "heightMm": 720
+          },
+          "limits": {
+            "widthMm": 1200,
+            "depthMm": null,
+            "heightMm": null
+          },
+          "dimensionSource": "assumed",
+          "appearance": {
+            "color": "#a87954",
+            "material": "wood"
+          }
+        },
+        {
+          "id": "shelf",
+          "type": "bookshelf",
+          "modelKey": "bookshelf",
+          "pose": {
+            "xMm": 4200,
+            "yMm": 0,
+            "zMm": 2700,
+            "yawMilliDeg": 0
+          },
+          "dimensions": {
+            "widthMm": 600,
+            "depthMm": 300,
+            "heightMm": 1650
+          },
+          "limits": {
+            "widthMm": null,
+            "depthMm": null,
+            "heightMm": null
+          },
+          "dimensionSource": "assumed",
+          "appearance": {
+            "color": "#a87954",
+            "material": "wood"
+          }
+        }
+      ]
+    },
+    "createdAt": "2026-11-30T00:00:00Z"
+  },
+  {
+    "documentId": "layout-b",
+    "revisionId": "lr-b",
+    "version": 1,
+    "parentRevisionId": null,
+    "forkedFromRevisionId": null,
+    "body": {
+      "schemaVersion": 1,
+      "name": "収納案",
+      "floorPlanRevisionId": "fpr-a",
+      "slots": [
+        {
+          "id": "shelf",
+          "type": "bookshelf",
+          "modelKey": "bookshelf",
+          "pose": {
+            "xMm": 3300,
+            "yMm": 0,
+            "zMm": 2950,
+            "yawMilliDeg": 0
+          },
+          "dimensions": {
+            "widthMm": 600,
+            "depthMm": 300,
+            "heightMm": 1650
+          },
+          "limits": {
+            "widthMm": null,
+            "depthMm": null,
+            "heightMm": null
+          },
+          "dimensionSource": "assumed",
+          "appearance": {
+            "color": "#a87954",
+            "material": "wood"
+          }
+        }
+      ]
+    },
+    "createdAt": "2026-11-30T00:00:00Z"
+  },
+  {
+    "documentId": "layout-c",
+    "revisionId": "lr-c",
+    "version": 1,
+    "parentRevisionId": null,
+    "forkedFromRevisionId": null,
+    "body": {
+      "schemaVersion": 1,
+      "name": "ロフト案",
+      "floorPlanRevisionId": "fpr-b",
+      "slots": [
+        {
+          "id": "loft",
+          "type": "loftBed",
+          "modelKey": "loftBed",
+          "pose": {
+            "xMm": 2000,
+            "yMm": 0,
+            "zMm": 2700,
+            "yawMilliDeg": 0
+          },
+          "dimensions": {
+            "widthMm": 2100,
+            "depthMm": 1000,
+            "heightMm": 2000
+          },
+          "limits": {
+            "widthMm": null,
+            "depthMm": null,
+            "heightMm": null
+          },
+          "dimensionSource": "assumed",
+          "appearance": {
+            "color": "#a87954",
+            "material": "wood"
+          }
+        },
+        {
+          "id": "desk",
+          "type": "desk",
+          "modelKey": "desk",
+          "pose": {
+            "xMm": 2000,
+            "yMm": 0,
+            "zMm": 2650,
+            "yawMilliDeg": 0
+          },
+          "dimensions": {
+            "widthMm": 1200,
+            "depthMm": 600,
+            "heightMm": 720
+          },
+          "limits": {
+            "widthMm": 1200,
+            "depthMm": null,
+            "heightMm": null
+          },
+          "dimensionSource": "assumed",
+          "appearance": {
+            "color": "#a87954",
+            "material": "wood"
+          }
+        }
+      ]
+    },
+    "createdAt": "2026-11-30T00:00:00Z"
+  },
+  {
+    "documentId": "layout-d",
+    "revisionId": "lr-d",
+    "version": 1,
+    "parentRevisionId": null,
+    "forkedFromRevisionId": "lr-a",
+    "body": {
+      "schemaVersion": 1,
+      "name": "幅1400の仕事案",
+      "floorPlanRevisionId": "fpr-a",
+      "slots": [
+        {
+          "id": "desk",
+          "type": "desk",
+          "modelKey": "desk",
+          "pose": {
+            "xMm": 2400,
+            "yMm": 0,
+            "zMm": 2800,
+            "yawMilliDeg": 0
+          },
+          "dimensions": {
+            "widthMm": 1400,
+            "depthMm": 650,
+            "heightMm": 730
+          },
+          "limits": {
+            "widthMm": 1400,
+            "depthMm": null,
+            "heightMm": null
+          },
+          "dimensionSource": "product",
+          "appearance": {
+            "color": "#a87954",
+            "material": "wood"
+          }
+        },
+        {
+          "id": "shelf",
+          "type": "bookshelf",
+          "modelKey": "bookshelf",
+          "pose": {
+            "xMm": 4200,
+            "yMm": 0,
+            "zMm": 2700,
+            "yawMilliDeg": 0
+          },
+          "dimensions": {
+            "widthMm": 600,
+            "depthMm": 300,
+            "heightMm": 1650
+          },
+          "limits": {
+            "widthMm": null,
+            "depthMm": null,
+            "heightMm": null
+          },
+          "dimensionSource": "assumed",
+          "appearance": {
+            "color": "#a87954",
+            "material": "wood"
+          }
+        }
+      ]
+    },
+    "createdAt": "2026-11-30T00:00:00Z"
+  }
+]

@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#f5f4ef" />
+    <title>Spatial Canvas — 部屋と配置を考える</title>
+    <link rel="stylesheet" href="./src/styles.css" />
+  </head>
+  <body>
+    <aside class="demo-banner" aria-label="公開デモのご案内">
+      <div class="demo-banner-copy">
+        <strong>Spatial Canvas 公開デモ</strong>
+        <p>合成サンプルで家具を動かし、3D表示、配置案の複製、購入予定額の比較をお試しください。</p>
+        <p>編集はこのブラウザー内に保存されます。実際の住所や個人情報は入力しないでください。</p>
+      </div>
+      <div class="demo-banner-actions">
+        <a href="../../works/spatial-canvas/">作品紹介へ戻る</a>
+        <button type="button" id="demo-reset" disabled>サンプルに戻す</button>
+        <span id="demo-reset-status" role="status" aria-live="polite"></span>
+      </div>
+    </aside>
+    <div id="app"></div>
+    <script type="module" src="./src/app.js"></script>
+  </body>
+</html>

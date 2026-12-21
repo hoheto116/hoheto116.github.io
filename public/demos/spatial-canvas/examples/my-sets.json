@@ -1,0 +1,129 @@
+[
+  {
+    "revision": {
+      "documentId": "set-a",
+      "revisionId": "sr-a",
+      "version": 1,
+      "parentRevisionId": null,
+      "forkedFromRevisionId": null,
+      "body": {
+        "schemaVersion": 1,
+        "name": "幅1200案",
+        "layoutRevisionId": "lr-a",
+        "mode": "strict",
+        "tags": [
+          "仕事"
+        ],
+        "budgetMinor": 50000,
+        "choices": [
+          {
+            "slotId": "desk",
+            "ownership": "planned",
+            "selectedProductRevisionId": "pr-a",
+            "candidateProductRevisionIds": [
+              "pr-a",
+              "pr-b",
+              "pr-c"
+            ]
+          },
+          {
+            "slotId": "shelf",
+            "ownership": "owned",
+            "selectedProductRevisionId": null,
+            "candidateProductRevisionIds": []
+          }
+        ]
+      },
+      "createdAt": "2026-11-30T00:00:00Z"
+    },
+    "expectedSummary": {
+      "knownSubtotalMinor": 34800,
+      "unknownCount": 0
+    }
+  },
+  {
+    "revision": {
+      "documentId": "set-b",
+      "revisionId": "sr-b",
+      "version": 1,
+      "parentRevisionId": null,
+      "forkedFromRevisionId": null,
+      "body": {
+        "schemaVersion": 1,
+        "name": "幅1400案",
+        "layoutRevisionId": "lr-d",
+        "mode": "proposal",
+        "tags": [
+          "仕事",
+          "ゆとり"
+        ],
+        "budgetMinor": 50000,
+        "choices": [
+          {
+            "slotId": "desk",
+            "ownership": "planned",
+            "selectedProductRevisionId": "pr-b",
+            "candidateProductRevisionIds": [
+              "pr-a",
+              "pr-b",
+              "pr-c"
+            ]
+          },
+          {
+            "slotId": "shelf",
+            "ownership": "owned",
+            "selectedProductRevisionId": null,
+            "candidateProductRevisionIds": []
+          }
+        ]
+      },
+      "createdAt": "2026-11-30T00:00:00Z"
+    },
+    "expectedSummary": {
+      "knownSubtotalMinor": 42900,
+      "unknownCount": 0
+    }
+  },
+  {
+    "revision": {
+      "documentId": "set-c",
+      "revisionId": "sr-c",
+      "version": 1,
+      "parentRevisionId": null,
+      "forkedFromRevisionId": null,
+      "body": {
+        "schemaVersion": 1,
+        "name": "確認中",
+        "layoutRevisionId": "lr-a",
+        "mode": "strict",
+        "tags": [
+          "確認中"
+        ],
+        "budgetMinor": 50000,
+        "choices": [
+          {
+            "slotId": "desk",
+            "ownership": "planned",
+            "selectedProductRevisionId": "pr-c",
+            "candidateProductRevisionIds": [
+              "pr-a",
+              "pr-b",
+              "pr-c"
+            ]
+          },
+          {
+            "slotId": "shelf",
+            "ownership": "owned",
+            "selectedProductRevisionId": null,
+            "candidateProductRevisionIds": []
+          }
+        ]
+      },
+      "createdAt": "2026-11-30T00:00:00Z"
+    },
+    "expectedSummary": {
+      "knownSubtotalMinor": 0,
+      "unknownCount": 1
+    }
+  }
+]

@@ -1,0 +1,166 @@
+[
+  {
+    "documentId": "fp-a",
+    "revisionId": "fpr-a",
+    "version": 1,
+    "parentRevisionId": null,
+    "forkedFromRevisionId": null,
+    "body": {
+      "schemaVersion": 1,
+      "name": "矩形案",
+      "vertices": [
+        {
+          "id": "v0",
+          "xMm": 0,
+          "zMm": 0
+        },
+        {
+          "id": "v1",
+          "xMm": 4600,
+          "zMm": 0
+        },
+        {
+          "id": "v2",
+          "xMm": 4600,
+          "zMm": 3600
+        },
+        {
+          "id": "v3",
+          "xMm": 0,
+          "zMm": 3600
+        }
+      ],
+      "walls": [
+        {
+          "id": "w0",
+          "startVertexId": "v0",
+          "endVertexId": "v1"
+        },
+        {
+          "id": "w1",
+          "startVertexId": "v1",
+          "endVertexId": "v2"
+        },
+        {
+          "id": "w2",
+          "startVertexId": "v2",
+          "endVertexId": "v3"
+        },
+        {
+          "id": "w3",
+          "startVertexId": "v3",
+          "endVertexId": "v0"
+        }
+      ],
+      "ceilingMm": 2500,
+      "measurementSource": "assumed",
+      "openings": [
+        {
+          "id": "door",
+          "wallId": "w0",
+          "kind": "hingedDoor",
+          "offsetMm": 300,
+          "widthMm": 800,
+          "bottomMm": 0,
+          "topMm": 2000,
+          "hinge": "start",
+          "swing": "inward",
+          "swingMilliDeg": 90000
+        }
+      ]
+    },
+    "createdAt": "2026-11-30T00:00:00Z"
+  },
+  {
+    "documentId": "fp-b",
+    "revisionId": "fpr-b",
+    "version": 1,
+    "parentRevisionId": null,
+    "forkedFromRevisionId": null,
+    "body": {
+      "schemaVersion": 1,
+      "name": "L字案",
+      "vertices": [
+        {
+          "id": "v0",
+          "xMm": 0,
+          "zMm": 0
+        },
+        {
+          "id": "v1",
+          "xMm": 4600,
+          "zMm": 0
+        },
+        {
+          "id": "v2",
+          "xMm": 4600,
+          "zMm": 2200
+        },
+        {
+          "id": "v3",
+          "xMm": 3000,
+          "zMm": 2200
+        },
+        {
+          "id": "v4",
+          "xMm": 3000,
+          "zMm": 3600
+        },
+        {
+          "id": "v5",
+          "xMm": 0,
+          "zMm": 3600
+        }
+      ],
+      "walls": [
+        {
+          "id": "w0",
+          "startVertexId": "v0",
+          "endVertexId": "v1"
+        },
+        {
+          "id": "w1",
+          "startVertexId": "v1",
+          "endVertexId": "v2"
+        },
+        {
+          "id": "w2",
+          "startVertexId": "v2",
+          "endVertexId": "v3"
+        },
+        {
+          "id": "w3",
+          "startVertexId": "v3",
+          "endVertexId": "v4"
+        },
+        {
+          "id": "w4",
+          "startVertexId": "v4",
+          "endVertexId": "v5"
+        },
+        {
+          "id": "w5",
+          "startVertexId": "v5",
+          "endVertexId": "v0"
+        }
+      ],
+      "ceilingMm": 2500,
+      "measurementSource": "assumed",
+      "openings": [
+        {
+          "id": "door",
+          "wallId": "w0",
+          "kind": "hingedDoor",
+          "offsetMm": 300,
+          "widthMm": 800,
+          "bottomMm": 0,
+          "topMm": 2000,
+          "hinge": "start",
+          "swing": "inward",
+          "swingMilliDeg": 90000
+        }
+      ]
+    },
+    "createdAt": "2026-11-30T00:00:00Z"
+  }
+]

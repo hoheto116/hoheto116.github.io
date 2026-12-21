@@ -1,0 +1,786 @@
+import { normalizeFloorPlan, occupiedComponents, validateFloorPlan, validateLayout } from './domain/geometry.js';
+import { prepareRevisionedWorkspace } from './domain/revisions.js';
+import { applyProductDimensions } from './domain/product-dimensions.js';
+import { pageMySets, summarizeMySet } from './domain/my-set-summary.js';
+import { branchMySet } from './domain/my-set-branch.js';
+import { migrateWorkspace, WORKSPACE_SCHEMA_VERSION } from './domain/migrations.js';
+import { clearDemoWorkspace, clearRecoveryDraft, loadRecoveryDraft, loadWorkspace, saveRecoveryDraft, saveWorkspace } from './storage/indexed-db.js';
+
+const root = document.querySelector('#app');
+const colors = { ink: '#263d3a', muted: '#75817a', line: '#e3e4dc', bg: '#f5f5ef', paper: '#fffefa', accent: '#d8835e' };
+const catalog = [
+  { type: 'desk', label: 'デスク', widthMm: 1200, depthMm: 600, heightMm: 720, color: '#bc8d64', material: 'wood' },
+  { type: 'sofa', label: 'ソファ', widthMm: 1800, depthMm: 850, heightMm: 820, color: '#7d918a', material: 'fabric' },
+  { type: 'bed', label: 'ベッド', widthMm: 1400, depthMm: 2000, heightMm: 500, color: '#8c9e99', material: 'fabric' },
+  { type: 'bookshelf', label: '本棚', widthMm: 800, depthMm: 350, heightMm: 1800, color: '#a87954', material: 'wood' },
+  { type: 'cabinet', label: 'キャビネット', widthMm: 900, depthMm: 450, heightMm: 1100, color: '#ad8a6b', material: 'wood' },
+  { type: 'loftBed', label: 'ロフトベッド', widthMm: 2100, depthMm: 1000, heightMm: 2000, color: '#a87954', material: 'wood' },
+];
+
+const deep = (value) => structuredClone(value);
+const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
+const uid = (prefix) => `${prefix}-${globalThis.crypto?.randomUUID?.() || Math.random().toString(36).slice(2, 11)}`;
+const fmt = (value) => Number(value).toLocaleString('ja-JP');
+const prettyType = (type) => catalog.find((item) => item.type === type)?.label || type;
+const normalizeAngle = (value) => ((Math.round(Number(value) / 1000) * 1000 + 180000) % 360000 + 360000) % 360000 - 180000;
+
+let state;
+let lastSaved = null;
+let databaseAvailable = false;
+let databaseError = '';
+let view = '2d';
+let simplifiedMode = false;
+let history = [];
+let future = [];
+let drag = null;
+let noticeTimer;
+let recoveryActive = false;
+let writePending = false;
+let activePanel = 'edit';
+
+async function seedState() {
+  const [floorPlans, layouts, products, mySetSamples] = await Promise.all([
+    fetch(new URL('../examples/floor-plans.json', import.meta.url)).then((r) => { if (!r.ok) throw new Error('合成サンプルを読み込めません'); return r.json(); }),
+    fetch(new URL('../examples/abstract-layouts.json', import.meta.url)).then((r) => { if (!r.ok) throw new Error('合成サンプルを読み込めません'); return r.json(); }),
+    fetch(new URL('../examples/product-candidates.json', import.meta.url)).then((r) => { if (!r.ok) throw new Error('合成商品候補を読み込めません'); return r.json(); }),
+    fetch(new URL('../examples/my-sets.json', import.meta.url)).then((r) => { if (!r.ok) throw new Error('合成マイセットを読み込めません'); return r.json(); }),
+  ]);
+  const projectId = uid('project');
+  return {
+    schemaVersion: WORKSPACE_SCHEMA_VERSION,
+    project: { id: projectId, name: 'ひと部屋の暮らし', createdAt: new Date().toISOString() },
+    floorPlans: floorPlans.map((item) => ({ ...deep(item), projectId, body: deep(item.body) })),
+    layouts: layouts.map((item) => ({ ...deep(item), projectId, body: deep(item.body) })),
+    products: products.map((item) => ({ ...deep(item), projectId, body: deep(item.body) })),
+    mySets: mySetSamples.map(({ revision }) => ({ ...deep(revision), projectId })),
+    revisions: [], confirmations: [],
+    selection: { floorPlanId: floorPlans[0].documentId, layoutId: layouts[0].documentId, slotId: null, mySetId: mySetSamples[0]?.revision.documentId || '' },
+  };
+}
+
+function currentPlan() { return state.floorPlans.find((item) => item.documentId === state.selection.floorPlanId) || state.floorPlans[0]; }
+function planDimensions(plan) {
+  const xs = plan.body.vertices.map((p) => p.xMm), zs = plan.body.vertices.map((p) => p.zMm);
+  return { widthMm: Math.max(...xs) - Math.min(...xs), depthMm: Math.max(...zs) - Math.min(...zs) };
+}
+function layoutsForPlan(plan = currentPlan()) { return state.layouts.filter((item) => item.body.floorPlanRevisionId === plan?.revisionId); }
+function olderLayoutsForPlan(plan = currentPlan()) {
+  const previousRevisions = new Set(state.revisions.filter((item) => item.documentId === plan?.documentId).map((item) => item.revisionId));
+  return state.layouts.filter((item) => previousRevisions.has(item.body.floorPlanRevisionId));
+}
+function currentLayout() { return state.layouts.find((item) => item.documentId === state.selection.layoutId && item.body.floorPlanRevisionId === currentPlan()?.revisionId) || layoutsForPlan()[0]; }
+function layoutByRevision(revisionId) { return state.layouts.find((item) => item.revisionId === revisionId) || state.revisions.find((item) => item.revisionId === revisionId && Array.isArray(item.body?.slots)) || null; }
+function currentMySet() { const selected = state.mySets.find((item) => item.documentId === state.selection.mySetId); return selected?.body.layoutRevisionId === currentLayout()?.revisionId ? selected : state.mySets.find((item) => item.body.layoutRevisionId === currentLayout()?.revisionId) || null; }
+function productByRevision(revisionId) { return state.products.find((item) => item.revisionId === revisionId) || state.revisions.find((item) => item.revisionId === revisionId) || null; }
+function choiceFor(mySet, slotId) { return mySet?.body.choices.find((item) => item.slotId === slotId) || null; }
+function effectiveLayout(layout = currentLayout(), mySet = currentMySet()) {
+  if (!layout) return null;
+  const result = deep(layout.body);
+  for (const slot of result.slots) {
+    const choice = choiceFor(mySet, slot.id), product = choice?.selectedProductRevisionId && productByRevision(choice.selectedProductRevisionId);
+    if (!product) continue;
+    for (const key of ['widthMm', 'depthMm', 'heightMm']) slot.dimensions[key] = product.body.dimensions[key];
+  }
+  return result;
+}
+function mySetSummary(mySet) {
+  return summarizeMySet(mySet.body.choices, productByRevision);
+}
+function formatYen(amountMinor) { return amountMinor == null ? '不明' : `¥${fmt(amountMinor)}`; }
+function sourceUrlMarkup(sourceUrl) {
+  if (!sourceUrl) return '<small>URLなし</small>';
+  try {
+    const url = new URL(sourceUrl);
+    if (!['http:', 'https:'].includes(url.protocol)) return '<small>URL非表示</small>';
+    if (url.hostname === 'invalid' || url.hostname.endsWith('.invalid')) return '<small>架空のURL（デモ）</small>';
+    return `<a href="${escapeHtml(url.href)}" target="_blank" rel="noopener noreferrer">商品ページ（外部サイト）</a>`;
+  } catch { return '<small>URL非表示</small>'; }
+}
+function selectedSlot() { return currentLayout()?.body.slots.find((slot) => slot.id === state.selection.slotId) || null; }
+function dirty() {
+  const content = (value) => { if (!value) return null; const copy = deep(value); delete copy.selection; return copy; };
+  return !lastSaved || JSON.stringify(content(state)) !== JSON.stringify(content(lastSaved));
+}
+function pushHistory() { history.push(deep(state)); if (history.length > 80) history.shift(); future = []; }
+function commit(change) { pushHistory(); change(state); if (recoveryActive) saveRecoveryDraft(state); render(); }
+function selectOnly(change) { change(state); render(); }
+function announce(message, error = false) {
+  const live = document.querySelector('#live-message');
+  if (!live) return;
+  live.className = `toast ${error ? 'error' : ''}`;
+  live.textContent = message;
+  clearTimeout(noticeTimer);
+  noticeTimer = setTimeout(() => { live.textContent = ''; live.className = 'toast'; }, 3600);
+}
+
+function currentIssues() {
+  const plan = currentPlan(), layout = currentLayout();
+  if (!plan || !layout) return [];
+  const roomErrors = validateFloorPlan(plan.body);
+  if (!roomErrors.valid) return roomErrors.errors.map((message, index) => ({ id: `ROOM_INVALID:${index}`, code: 'ROOM_INVALID', severity: 'BLOCK', targetId: plan.documentId, message }));
+  const issues = validateLayout(plan.body, effectiveLayout(layout));
+  const mySet = currentMySet();
+  if (mySet?.body.budgetMinor != null && mySetSummary(mySet).knownSubtotalMinor > mySet.body.budgetMinor) {
+    issues.push({ id: `BUDGET:${mySet.documentId}`, code: 'BUDGET', severity: 'WARN', targetId: mySet.documentId, message: '購入予定額の既知小計が予算を超えています' });
+  }
+  return issues;
+}
+
+function createFloorPlan(shape = 'rectangle', widthMm = 4600, depthMm = 3600, name = '新しい間取り') {
+  const cut = Math.min(Math.round(widthMm * 0.34), Math.round(depthMm * 0.38));
+  const points = shape === 'l'
+    ? [[0, 0], [widthMm, 0], [widthMm, Math.round(depthMm * 0.61)], [Math.round(widthMm * 0.66), Math.round(depthMm * 0.61)], [Math.round(widthMm * 0.66), depthMm], [0, depthMm]]
+    : [[0, 0], [widthMm, 0], [widthMm, depthMm], [0, depthMm]];
+  const body = normalizeFloorPlan({ schemaVersion: 1, name, vertices: points.map(([xMm, zMm], i) => ({ id: `v${i}`, xMm, zMm })), walls: [], ceilingMm: 2500, measurementSource: 'assumed', openings: [] });
+  const id = uid('fp'), revisionId = uid('fpr');
+  const plan = { documentId: id, revisionId, version: 1, parentRevisionId: null, forkedFromRevisionId: null, projectId: state.project.id, createdAt: new Date().toISOString(), body };
+  const layout = createLayoutDocument(plan, '最初の配置案');
+  state.floorPlans.push(plan); state.layouts.push(layout);
+  state.selection = { floorPlanId: id, layoutId: layout.documentId, slotId: null, mySetId: '' };
+  return { plan, layout };
+}
+
+function createLayoutDocument(plan, name) {
+  return { documentId: uid('layout'), revisionId: uid('lr'), version: 1, parentRevisionId: null, forkedFromRevisionId: null, projectId: state.project.id, createdAt: new Date().toISOString(), body: { schemaVersion: 1, name, floorPlanRevisionId: plan.revisionId, slots: [] } };
+}
+
+function addFurniture(type) {
+  const item = catalog.find((entry) => entry.type === type);
+  const layout = currentLayout(), plan = currentPlan();
+  if (!item || !plan) return;
+  commit((draft) => {
+    let target = draft.layouts.find((entry) => entry.documentId === layout?.documentId);
+    if (!target) {
+      const activePlan = draft.floorPlans.find((entry) => entry.documentId === draft.selection.floorPlanId);
+      target = createLayoutDocument(activePlan, '最初の配置案');
+      draft.layouts.push(target); draft.selection.layoutId = target.documentId;
+    }
+    const xs = plan.body.vertices.map((p) => p.xMm), zs = plan.body.vertices.map((p) => p.zMm);
+    const slot = { id: uid(type), type, modelKey: type, pose: { xMm: Math.round((Math.min(...xs) + Math.max(...xs)) / 2), yMm: 0, zMm: Math.round((Math.min(...zs) + Math.max(...zs)) / 2), yawMilliDeg: 0 }, dimensions: { widthMm: item.widthMm, depthMm: item.depthMm, heightMm: item.heightMm }, limits: {}, dimensionSource: 'assumed', appearance: { color: item.color, material: item.material } };
+    target.body.slots.push(slot);
+    draft.selection.slotId = slot.id;
+  });
+}
+
+function roomGeometry(plan, widthMm, depthMm, shape) {
+  const sourceName = plan.body.name;
+  const points = shape === 'l'
+    ? [[0, 0], [widthMm, 0], [widthMm, Math.round(depthMm * 0.61)], [Math.round(widthMm * 0.66), Math.round(depthMm * 0.61)], [Math.round(widthMm * 0.66), depthMm], [0, depthMm]]
+    : [[0, 0], [widthMm, 0], [widthMm, depthMm], [0, depthMm]];
+  return normalizeFloorPlan({ ...plan.body, name: sourceName, vertices: points.map(([xMm, zMm], i) => ({ id: `v${i}`, xMm, zMm })) });
+}
+
+async function initialize() {
+  const recovery = loadRecoveryDraft();
+  try {
+    const loaded = await loadWorkspace();
+    databaseAvailable = true;
+    if (loaded?.schemaVersion === WORKSPACE_SCHEMA_VERSION) { state = migrateWorkspace(loaded); lastSaved = deep(state); }
+    else { state = await seedState(); }
+  } catch (error) {
+    state = await seedState();
+    databaseError = error.message;
+  }
+  if (recovery) { state = recovery; recoveryActive = true; }
+  render();
+}
+
+async function save() {
+  if (writePending) return;
+  if (!databaseAvailable) {
+    preserveFailedSave(databaseError || 'IndexedDBを利用できません');
+    return;
+  }
+  const next = prepareRevisionedWorkspace(state, lastSaved, uid);
+  writePending = true;
+  try {
+    await saveWorkspace(next);
+    state = next; lastSaved = deep(next); recoveryActive = false; clearRecoveryDraft();
+    render(); announce('この端末に保存しました');
+  } catch (error) {
+    preserveFailedSave(error.message);
+  } finally { writePending = false; }
+}
+
+// REQ-08 / T08: the fallback works even when opening IndexedDB failed.
+function preserveFailedSave(reason) {
+  recoveryActive = saveRecoveryDraft(state);
+  render();
+  announce(recoveryActive
+    ? `保存に失敗しました。復旧用の草稿をこの端末に保持しました。${reason}`
+    : `保存できませんでした。編集内容はこの画面に残っています。${reason}`, true);
+}
+
+function undo() {
+  if (!history.length) return;
+  future.push(deep(state)); state = history.pop(); if (recoveryActive) saveRecoveryDraft(state); render(); announce('ひとつ前の編集に戻しました');
+}
+function redo() {
+  if (!future.length) return;
+  history.push(deep(state)); state = future.pop(); if (recoveryActive) saveRecoveryDraft(state); render(); announce('編集をやり直しました');
+}
+
+function selectedViewOptions() {
+  const plans = state.floorPlans.map((plan) => `<option value="${escapeHtml(plan.documentId)}" ${plan.documentId === currentPlan()?.documentId ? 'selected' : ''}>${escapeHtml(plan.body.name)}</option>`).join('');
+  const layouts = layoutsForPlan().map((layout) => `<option value="${escapeHtml(layout.documentId)}" ${layout.documentId === currentLayout()?.documentId ? 'selected' : ''}>${escapeHtml(layout.body.name)}</option>`).join('');
+  return { plans, layouts };
+}
+
+function colorFor(type, appearance) {
+  const value = appearance?.color;
+  return /^#[0-9a-fA-F]{6}$/.test(value || '') ? value : catalog.find((item) => item.type === type)?.color || '#a87954';
+}
+
+function roomSvgMarkup() {
+  const plan = currentPlan(), baseLayout = currentLayout(), layout = baseLayout ? { ...baseLayout, body: effectiveLayout(baseLayout) } : null;
+  if (!plan || !layout) return '<p>間取りを追加してください</p>';
+  const vertices = plan.body.vertices;
+  const minX = Math.min(...vertices.map((p) => p.xMm)), maxX = Math.max(...vertices.map((p) => p.xMm));
+  const minZ = Math.min(...vertices.map((p) => p.zMm)), maxZ = Math.max(...vertices.map((p) => p.zMm));
+  const margin = Math.max(maxX - minX, maxZ - minZ) * 0.12 + 140;
+  const usableW = 720, usableH = 500;
+  const scale = Math.min(usableW / (maxX - minX + margin * 2), usableH / (maxZ - minZ + margin * 2));
+  const x0 = (850 - (maxX - minX + margin * 2) * scale) / 2;
+  const y0 = (580 - (maxZ - minZ + margin * 2) * scale) / 2;
+  const pos = (x, z) => ({ x: x0 + margin * scale + (x - minX) * scale, y: 40 + y0 + (maxZ - z + margin) * scale });
+  if (view === '3d') return room3dSvg(plan, layout, { minX, maxX, minZ, maxZ, scale, pos });
+  const polygon = vertices.map((p) => { const q = pos(p.xMm, p.zMm); return `${q.x},${q.y}`; }).join(' ');
+  const grid = [];
+  const step = scale * 500;
+  if (!simplifiedMode && step > 8) for (let x = 0; x <= 850; x += step) grid.push(`<path d="M${x} 0V580" class="grid-line"/>`);
+  const walls = vertices.map((p, i) => {
+    const q = pos(p.xMm, p.zMm), next = pos(vertices[(i + 1) % vertices.length].xMm, vertices[(i + 1) % vertices.length].zMm);
+    return `<line x1="${q.x}" y1="${q.y}" x2="${next.x}" y2="${next.y}" class="wall"/>`;
+  }).join('');
+  const furniture = layout.body.slots.map((slot) => {
+    const p = pos(slot.pose.xMm, slot.pose.zMm), d = slot.dimensions || {};
+    const width = Math.max((d.widthMm || 500) * scale, 16), depth = Math.max((d.depthMm || 500) * scale, 14);
+    const color = colorFor(slot.type, slot.appearance), selected = slot.id === state.selection.slotId;
+    return `<g class="furniture ${selected ? 'selected' : ''}" data-slot="${escapeHtml(slot.id)}" tabindex="0" role="button" aria-label="${escapeHtml(prettyType(slot.type))}を選択" transform="translate(${p.x} ${p.y}) rotate(${-((slot.pose.yawMilliDeg || 0) / 1000)})" data-x="${slot.pose.xMm}" data-z="${slot.pose.zMm}"><rect x="${-width / 2}" y="${-depth / 2}" width="${width}" height="${depth}" rx="4" fill="${color}"/>${simplifiedMode?'':`<text x="0" y="4">${escapeHtml(prettyType(slot.type))}</text>`}</g>`;
+  }).join('');
+  const openings = (plan.body.openings || []).map((opening) => {
+    const wall = plan.body.walls.find((item) => item.id === opening.wallId);
+    const a = vertices.find((p) => p.id === wall?.startVertexId), b = vertices.find((p) => p.id === wall?.endVertexId);
+    if (!a || !b) return '';
+    const length = Math.hypot(b.xMm - a.xMm, b.zMm - a.zMm), ux = (b.xMm - a.xMm) / length, uz = (b.zMm - a.zMm) / length;
+    const start = pos(a.xMm + ux * opening.offsetMm, a.zMm + uz * opening.offsetMm), end = pos(a.xMm + ux * (opening.offsetMm + opening.widthMm), a.zMm + uz * (opening.offsetMm + opening.widthMm));
+    return `<line x1="${start.x}" y1="${start.y}" x2="${end.x}" y2="${end.y}" class="opening"/>`;
+  }).join('');
+  return `<svg class="room-canvas" viewBox="0 0 850 580" role="application" aria-label="2D間取り編集。家具を選択し、矢印キーで移動、Rキーで回転できます">${grid.join('')}<polygon points="${polygon}" class="floor-shape"/>${walls}${openings}${furniture}<text x="28" y="550" class="canvas-scale">1マス = 500 mm</text></svg>`;
+}
+
+function project3d(x, y, z) { const angle = Math.PI / 6; return { x: (x - z) * Math.cos(angle), y: (x + z) * Math.sin(angle) - y * Math.cos(angle) }; }
+function room3dSvg(plan, layout) {
+  const vs = plan.body.vertices, ceiling = plan.body.ceilingMm || 2300;
+  const objects = [];
+  for (const p of vs) { objects.push(project3d(p.xMm, 0, p.zMm), project3d(p.xMm, ceiling, p.zMm)); }
+  // REQ-10 / T10: projected corners are individual points.
+  for (const slot of layout.body.slots) {
+    for (const component of occupiedComponents(slot)) {
+      const pose = { ...component.slot.pose, yMm: component.yMm };
+      objects.push(...furnitureCorners3d({ ...component.slot, dimensions: component.dimensions, pose }));
+    }
+  }
+  const minX = Math.min(...objects.map((p) => p.x)), maxX = Math.max(...objects.map((p) => p.x)), minY = Math.min(...objects.map((p) => p.y)), maxY = Math.max(...objects.map((p) => p.y));
+  const scale = Math.min(760 / (maxX - minX || 1), 470 / (maxY - minY || 1));
+  const p = (x, y, z) => { const q = project3d(x, y, z); return { x: 425 + (q.x - (minX + maxX) / 2) * scale, y: 286 + (q.y - (minY + maxY) / 2) * scale }; };
+  const poly = (points, cls, extra = '') => `<polygon class="${cls}" points="${points.map((q) => `${q.x},${q.y}`).join(' ')}" ${extra}/>`;
+  const floor = poly(vs.map((v) => p(v.xMm, 0, v.zMm)), 'floor-shape');
+  const walls = simplifiedMode ? '' : vs.map((v, i) => {
+    const n = vs[(i + 1) % vs.length], dx=n.xMm-v.xMm, dz=n.zMm-v.zMm, length=Math.hypot(dx,dz), wall=plan.body.walls[i];
+    const point=(along,y)=>p(v.xMm+dx*along/length,y,v.zMm+dz*along/length);
+    const openings=(plan.body.openings||[]).filter((item)=>item.wallId===wall?.id).map((item)=>({start:Math.max(0,item.offsetMm),end:Math.min(length,item.offsetMm+item.widthMm),bottom:item.bottomMm||0,top:item.topMm||0})).sort((a,b)=>a.start-b.start);
+    const faces=[]; let cursor=0;
+    for(const opening of openings){
+      if(opening.start>cursor) faces.push(poly([point(cursor,0),point(opening.start,0),point(opening.start,ceiling),point(cursor,ceiling)],'wall-3d'));
+      if(opening.bottom>0) faces.push(poly([point(opening.start,0),point(opening.end,0),point(opening.end,opening.bottom),point(opening.start,opening.bottom)],'wall-3d'));
+      if(opening.top<ceiling) faces.push(poly([point(opening.start,opening.top),point(opening.end,opening.top),point(opening.end,ceiling),point(opening.start,ceiling)],'wall-3d'));
+      cursor=Math.max(cursor,opening.end);
+    }
+    if(cursor<length) faces.push(poly([point(cursor,0),point(length,0),point(length,ceiling),point(cursor,ceiling)],'wall-3d'));
+    return faces.join('');
+  }).join('');
+  const boxes = layout.body.slots.flatMap((slot) => occupiedComponents(slot).map((component) => {
+    const target = component.slot, d = component.dimensions || {}, w = d.widthMm || 400, dep = d.depthMm || 400, h = d.heightMm || 500, cx = target.pose.xMm, cz = target.pose.zMm, cy = component.yMm || 0;
+    const a = ((slot.pose.yawMilliDeg || 0) / 1000) * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
+    const corner = (x, z, y) => p(cx + x * c + z * s, cy + y, cz - x * s + z * c);
+    const b = [[-w/2,-dep/2],[w/2,-dep/2],[w/2,dep/2],[-w/2,dep/2]];
+    const bottom = b.map(([x,z]) => corner(x,z,0)), top = b.map(([x,z]) => corner(x,z,h));
+    const id = escapeHtml(slot.id), selected = slot.id === state.selection.slotId ? ' selected' : '', color = colorFor(slot.type, slot.appearance);
+    const label = !simplifiedMode && (component.id === `${slot.id}:deck` || component.id === slot.id);
+    const sides = simplifiedMode ? '' : `${poly([bottom[0],bottom[1],top[1],top[0]], 'box-side', `fill="${color}"`)}${poly([bottom[1],bottom[2],top[2],top[1]], 'box-side-alt', `fill="${color}"`)}`;
+    return `<g class="box-3d furniture${selected}" data-slot="${id}" tabindex="0" role="button" aria-label="${escapeHtml(prettyType(slot.type))}を選択">${sides}${poly(top, 'box-top', `fill="${color}"`)}${label?`<text x="${top.reduce((sum,q)=>sum+q.x,0)/4}" y="${top.reduce((sum,q)=>sum+q.y,0)/4}" class="box-label">${escapeHtml(prettyType(slot.type))}</text>`:''}</g>`;
+  })).join('');
+  return `<svg class="room-canvas isometric" viewBox="0 0 850 580" role="img" aria-label="家具の高さを含む3D配置表示">${floor}${walls}${boxes}<text x="28" y="550" class="canvas-scale">立体表示 · 寸法と回転は2Dと共通</text></svg>`;
+}
+function furnitureCorners3d(slot) {
+  const d=slot.dimensions||{}, w=d.widthMm||400, dep=d.depthMm||400, h=d.heightMm||500, a=((slot.pose.yawMilliDeg||0)/1000)*Math.PI/180, c=Math.cos(a), s=Math.sin(a);
+  return [[-w/2,-dep/2],[w/2,-dep/2],[w/2,dep/2],[-w/2,dep/2]].map(([x,z]) => [project3d(slot.pose.xMm+x*c+z*s,slot.pose.yMm,slot.pose.zMm-x*s+z*c),project3d(slot.pose.xMm+x*c+z*s,slot.pose.yMm+h,slot.pose.zMm-x*s+z*c)]).flat();
+}
+
+function issueMarkup() {
+  const issues = currentIssues();
+  if (!issues.length) return '<div class="issue-empty"><span class="check-dot">✓</span><div><strong>配置を確認しました</strong><small>現在の間取りで大きな問題は見つかっていません</small></div></div>';
+  const severities = { BLOCK: '要修正', UNKNOWN: '未確定', WARN: '確認' };
+  const badge = { BLOCK: 'bad', UNKNOWN: 'unknown', WARN: 'warn' };
+  return `<div class="issue-list">${issues.map((entry) => `<button class="issue-item" data-target="${escapeHtml(entry.targetId)}"><span class="issue-badge ${badge[entry.severity] || 'warn'}">${severities[entry.severity] || entry.severity}</span><span><strong>${escapeHtml(entry.code.replaceAll('_',' '))}</strong><small>${escapeHtml(entry.message)}</small></span><span aria-hidden="true">›</span></button>`).join('')}</div>`;
+}
+
+function inspectorMarkup() {
+  const slot = selectedSlot(), plan = currentPlan(), layout = currentLayout();
+  if (slot) {
+    const d = slot.dimensions || {};
+    return `<section class="inspector-section"><div class="section-heading"><div><span class="eyebrow">家具スロット</span><h2>${escapeHtml(prettyType(slot.type))}</h2></div><button class="icon-button" id="delete-slot" aria-label="家具を削除" title="家具を削除">⌫</button></div><form id="slot-form" class="form-stack"><label>配置名<input name="layoutName" value="${escapeHtml(layout.body.name)}" maxlength="80"></label><div class="field-grid"><label>幅 <span>mm</span><input name="widthMm" type="number" min="1" step="1" value="${d.widthMm ?? ''}" required></label><label>奥行き <span>mm</span><input name="depthMm" type="number" min="1" step="1" value="${d.depthMm ?? ''}" required></label><label>高さ <span>mm</span><input name="heightMm" type="number" min="1" step="1" value="${d.heightMm ?? ''}" required></label><label>回転 <span>度</span><input name="yawDeg" type="number" step="1" value="${(slot.pose.yawMilliDeg || 0) / 1000}"></label><label>X位置 <span>mm</span><input name="xMm" type="number" step="1" value="${slot.pose.xMm}"></label><label>Z位置 <span>mm</span><input name="zMm" type="number" step="1" value="${slot.pose.zMm}"></label></div><label class="color-row">色<input name="color" type="color" value="${colorFor(slot.type,slot.appearance)}"></label><label>素材<select name="material"><option value="wood" ${slot.appearance.material==='wood'?'selected':''}>木材</option><option value="fabric" ${slot.appearance.material==='fabric'?'selected':''}>布</option><option value="metal" ${slot.appearance.material==='metal'?'selected':''}>金属</option><option value="other" ${slot.appearance.material==='other'?'selected':''}>その他</option></select></label><button class="button button-dark button-full" type="submit">変更を適用</button></form><div class="micro-hint">キャンバスでドラッグ、選択後に矢印キーで移動 · Rキーで15°回転</div></section>`;
+  }
+  const vertexRows = plan.body.vertices.map((p,i) => `<div class="vertex-row"><span>点${i+1}</span><input aria-label="点${i+1} X mm" name="vx${i}" type="number" step="1" value="${p.xMm}"><input aria-label="点${i+1} Z mm" name="vz${i}" type="number" step="1" value="${p.zMm}"></div>`).join('');
+  const older = olderLayoutsForPlan(plan);
+  const oldLayoutMarkup = !layout && older.length ? `<div class="old-layouts"><strong>以前の間取りに配置案があります</strong><small>コピー後に新しい部屋に合うよう調整できます。</small>${older.map((item)=>`<button class="old-layout-button" data-migrate="${escapeHtml(item.documentId)}"><span>${escapeHtml(item.body.name)}</span><small>${item.body.slots.length} 点の家具をコピー</small><b>＋</b></button>`).join('')}</div>` : '';
+  return `<section class="inspector-section"><div class="section-heading"><div><span class="eyebrow">間取り</span><h2>${escapeHtml(plan.body.name)}</h2></div><span class="mini-tag">${plan.body.measurementSource === 'assumed' ? '想定寸法' : '計測済み'}</span></div><form id="plan-form" class="form-stack"><label>間取り名<input name="name" value="${escapeHtml(plan.body.name)}" maxlength="80" required></label><label>天井高 <span>mm</span><input name="ceilingMm" type="number" min="1" step="1" value="${plan.body.ceilingMm ?? ''}"></label><div class="vertex-editor"><div class="vertex-header"><strong>部屋の輪郭</strong><span>X / Z · mm</span></div>${vertexRows}</div><button class="button button-dark button-full" type="submit">間取りを更新</button></form><div class="micro-hint">凹形も編集できます。点を時計回りに追加し、交差しない輪郭にしてください。</div></section>${oldLayoutMarkup}<section class="inspector-section furniture-library"><div class="section-heading"><div><span class="eyebrow">抽象家具</span><h2>家具を追加</h2></div><span class="count-pill">${layout?.body.slots.length || 0}</span></div><div class="catalog-grid">${catalog.map((item) => `<button class="catalog-item" data-add="${item.type}"><span class="furniture-icon ${item.type}">${iconFor(item.type)}</span><span>${item.label}</span><small>${item.widthMm} × ${item.depthMm}</small></button>`).join('')}</div></section>`;
+}
+
+let setFilters = { tag: '', furnitureType: '', sort: 'priceAsc', page: 1 };
+
+function makeMySet(layout, name = '新しいマイセット', mode = 'strict') {
+  return {
+    documentId: uid('myset'), revisionId: uid('sr'), version: 1, parentRevisionId: null, forkedFromRevisionId: null,
+    projectId: state.project.id, createdAt: new Date().toISOString(),
+    body: { schemaVersion: 1, name, layoutRevisionId: layout.revisionId, mode, tags: [], budgetMinor: null,
+      choices: layout.body.slots.map((slot) => ({ slotId: slot.id, ownership: 'planned', selectedProductRevisionId: null, candidateProductRevisionIds: [] })) },
+  };
+}
+
+function setForList() {
+  const tag = setFilters.tag.trim().toLocaleLowerCase('ja-JP');
+  return state.mySets.filter((set) => {
+    const layout = layoutByRevision(set.body.layoutRevisionId);
+    if (setFilters.furnitureType && !layout?.body.slots.some((slot) => slot.type === setFilters.furnitureType)) return false;
+    if (tag && !set.body.tags.some((value) => value.toLocaleLowerCase('ja-JP').includes(tag))) return false;
+    return true;
+  }).map((set) => ({ set, summary: mySetSummary(set) }));
+}
+
+function confirmedAt(mySet) { return state.confirmations.find((item) => item.revisionId === mySet?.revisionId)?.confirmedAt || null; }
+
+function commercePanelMarkup() {
+  const mySet = currentMySet(), layout = currentLayout(), slot = selectedSlot();
+  const choices = layout?.body.slots || [];
+  const selectedChoice = choiceFor(mySet, slot?.id);
+  const products = [...state.products].sort((a, b) => a.body.name.localeCompare(b.body.name, 'ja'));
+  const productRows = products.map((product) => {
+    const price = product.body.price?.amountMinor;
+    const dims = product.body.dimensions || {};
+    const choice = choiceFor(mySet, slot?.id), included = choice?.candidateProductRevisionIds.includes(product.revisionId);
+    return `<article class="product-card"><div><strong>${escapeHtml(product.body.name)}</strong><small>${dims.widthMm ?? '不明'} × ${dims.depthMm ?? '不明'} × ${dims.heightMm ?? '不明'} mm · ${formatYen(price)}</small>${sourceUrlMarkup(product.body.sourceUrl)}</div><button class="button button-light" data-add-candidate="${escapeHtml(product.revisionId)}" ${!mySet || !slot || included ? 'disabled' : ''}>${included ? '候補に追加済み' : 'この家具の候補に追加'}</button></article>`;
+  }).join('') || '<p class="empty-list">商品候補はまだありません</p>';
+  const candidateRows = selectedChoice ? selectedChoice.candidateProductRevisionIds.map((revisionId) => {
+    const product = productByRevision(revisionId);
+    if (!product) return '';
+    const selected = selectedChoice.selectedProductRevisionId === revisionId;
+    return `<div class="candidate-card"><button class="candidate-row ${selected ? 'active' : ''}" data-select-product="${escapeHtml(revisionId)}"><span><strong>${escapeHtml(product.body.name)}</strong><small>${formatYen(product.body.price?.amountMinor)} · ${product.body.dimensions.widthMm ?? '不明'} mm</small></span><span>${selected ? '採用中' : '採用する'}</span></button><button class="candidate-remove" data-remove-candidate="${escapeHtml(revisionId)}" aria-label="${escapeHtml(product.body.name)}を候補から外す">×</button></div>`;
+  }).join('') || '<p class="empty-list">候補はまだありません。下の商品一覧から追加できます。</p>' : '<p class="empty-list">家具をキャンバスで選ぶと候補を編集できます</p>';
+  const { rows, page, pageCount } = pageMySets(setForList(), setFilters.sort, setFilters.page);
+  setFilters.page = page;
+  const listRows = rows.map(({ set, summary: { knownSubtotalMinor, unknownCount, quantities } }) => {
+    const selected = set.documentId === mySet?.documentId;
+    return `<button class="myset-row ${selected ? 'active' : ''}" data-open-myset="${escapeHtml(set.documentId)}"><span><strong>${escapeHtml(set.body.name)}</strong><small>${escapeHtml(set.body.tags.join(' · ') || 'タグなし')} · ${set.body.mode === 'strict' ? '厳密' : '提案'}</small><small>購入予定 ${quantities.planned}点 · 所有済み ${quantities.owned}点 · 未定 ${quantities.undecided}点</small></span><span><b>${formatYen(knownSubtotalMinor)}</b><small>${unknownCount ? `不明 ${unknownCount} 件` : '金額確定'}</small></span></button>`;
+  }).join('') || '<p class="empty-list">条件に合うマイセットはありません</p>';
+  const pageMarkup = pageCount > 1 ? `<div class="list-pagination"><button data-page="prev" ${page === 1 ? 'disabled' : ''}>前へ</button><span>${page} / ${pageCount}</span><button data-page="next" ${page === pageCount ? 'disabled' : ''}>次へ</button></div>` : '';
+  const summary = mySet ? mySetSummary(mySet) : { knownSubtotalMinor: 0, unknownCount: 0 };
+  const issueRows = currentIssues();
+  const blocking = issueRows.some((item) => item.severity === 'BLOCK' || item.severity === 'UNKNOWN') || (mySet?.body.mode === 'strict' && issueRows.some((item) => item.code === 'SLOT_LIMIT'));
+  const confirmed = confirmedAt(mySet);
+  const layoutOptions = state.layouts.filter((item) => item.body.floorPlanRevisionId === currentPlan()?.revisionId).map((item) => `<option value="${escapeHtml(item.documentId)}" ${item.documentId === layout?.documentId ? 'selected' : ''}>${escapeHtml(item.body.name)}</option>`).join('');
+  return `<section class="inspector-section"><div class="section-heading"><div><span class="eyebrow">MY SET</span><h2>マイセット</h2></div><button class="button button-dark" id="create-myset">＋ この配置から作成</button></div><div class="commerce-filters"><label>タグ<input id="set-filter-tag" value="${escapeHtml(setFilters.tag)}" placeholder="例: 仕事"></label><label>家具<select id="set-filter-type"><option value="">すべて</option>${catalog.map((item) => `<option value="${item.type}" ${setFilters.furnitureType === item.type ? 'selected' : ''}>${item.label}</option>`).join('')}</select></label><label>金額順<select id="set-sort"><option value="priceAsc" ${setFilters.sort === 'priceAsc' ? 'selected' : ''}>安い順</option><option value="priceDesc" ${setFilters.sort === 'priceDesc' ? 'selected' : ''}>高い順</option></select></label></div><div class="myset-list">${listRows}</div>${pageMarkup}</section>${mySet ? `<section class="inspector-section"><div class="section-heading"><div><span class="eyebrow">SET DETAILS</span><h2>${escapeHtml(mySet.body.name)}</h2></div><span class="mini-tag">${confirmed && dirty() ? '確定版から編集' : confirmed ? '確定済み' : '草稿'}</span></div><div class="myset-actions"><button class="button button-light button-full" id="duplicate-myset">マイセットと配置案を複製</button></div><form id="myset-form" class="form-stack"><label>セット名<input name="name" maxlength="80" value="${escapeHtml(mySet.body.name)}" required></label><label>配置案<select name="layoutId">${layoutOptions}</select></label><label>モード<select name="mode"><option value="strict" ${mySet.body.mode === 'strict' ? 'selected' : ''}>厳密</option><option value="proposal" ${mySet.body.mode === 'proposal' ? 'selected' : ''}>提案</option></select></label><label>タグ（カンマ区切り）<input name="tags" value="${escapeHtml(mySet.body.tags.join(', '))}" placeholder="仕事, 収納"></label><label>予算 <span>円</span><input name="budget" type="number" min="0" step="1" value="${mySet.body.budgetMinor ?? ''}"></label><button class="button button-dark button-full">セット情報を更新</button></form><div class="set-summary"><span>購入予定の既知小計</span><strong>${formatYen(summary.knownSubtotalMinor)}</strong><small>${summary.unknownCount ? `金額または購入区分が未定: ${summary.unknownCount} 件` : '未確定の金額はありません'}</small></div><div class="choice-list">${choices.map((entry) => { const choice = choiceFor(mySet, entry.id); return `<div class="choice-row"><strong>${escapeHtml(prettyType(entry.type))}</strong><label>所有区分<select data-ownership="${escapeHtml(entry.id)}"><option value="planned" ${choice?.ownership === 'planned' ? 'selected' : ''}>購入予定</option><option value="owned" ${choice?.ownership === 'owned' ? 'selected' : ''}>所有済み</option><option value="undecided" ${choice?.ownership === 'undecided' ? 'selected' : ''}>未定</option></select></label><small>${choice?.candidateProductRevisionIds.length || 0} 候補</small></div>`; }).join('')}</div><div class="section-heading subheading"><div><span class="eyebrow">SELECTED FURNITURE</span><h3>${slot ? escapeHtml(prettyType(slot.type)) : '家具を選択'}</h3></div></div><div class="candidate-list">${candidateRows}</div><p class="micro-hint">採用商品の寸法をキャンバスでプレビューします。元の配置案は変更されません。</p>${mySet.body.mode === 'proposal' && selectedChoice?.selectedProductRevisionId ? '<button class="button button-light button-full" id="apply-product-dimensions">選択商品の寸法で派生案を作成</button>' : ''}<div class="confirm-box"><p>${blocking ? '確定には配置条件の見直しが必要です。' : '保存後、この版を確定できます。'}</p><button class="button button-dark button-full" id="confirm-myset" ${blocking || confirmed || dirty() ? 'disabled' : ''}>${confirmed ? 'この版は確定済み' : dirty() ? '先に保存してください' : 'マイセットを確定'}</button></div></section>` : '<section class="inspector-section"><p class="empty-list">マイセットを作成すると、商品候補と購入額を管理できます。</p></section>'}<section class="inspector-section"><div class="section-heading"><div><span class="eyebrow">PRODUCT CANDIDATES</span><h2>手動で商品を登録</h2></div></div><form id="product-form" class="form-stack"><label>商品名<input name="name" maxlength="120" required></label><label>商品URL（任意）<input name="url" type="url" placeholder="https://"></label><div class="field-grid"><label>幅 <span>mm</span><input name="width" type="number" min="1" step="1"></label><label>奥行き <span>mm</span><input name="depth" type="number" min="1" step="1"></label><label>高さ <span>mm</span><input name="height" type="number" min="1" step="1"></label><label>価格 <span>円</span><input name="price" type="number" min="0" step="1"></label></div><button class="button button-dark button-full">商品を保存</button><small>URLは記録のみ行い、外部サイトへ接続しません。</small></form><div class="product-list">${productRows}</div></section>`;
+}
+
+function iconFor(type) {
+  const icons = { desk: '▱', sofa: '▰', bed: '▰', bookshelf: '▥', cabinet: '▤', loftBed: '⌂' };
+  return icons[type] || '▭';
+}
+
+function render() {
+  if (!state) return;
+  const plan = currentPlan(), layout = currentLayout(), opts = selectedViewOptions();
+  const slots = layout?.body.slots || [];
+  const issueCount = currentIssues().length;
+  root.innerHTML = `<div class="app-shell"><header class="topbar"><a class="brand" href="./index.html" aria-label="Spatial Canvas ホーム"><span class="brand-mark"><svg viewBox="0 0 36 36" aria-hidden="true"><path d="M5 12.5 18 5l13 7.5v11L18 31 5 23.5z"/><path d="m5 12.5 13 7.4 13-7.4M18 20v11"/></svg></span><span class="brand-copy"><strong>spatial canvas</strong><small>部屋と配置を考える</small></span></a><div class="project-pill"><span class="project-dot"></span><span>${escapeHtml(state.project.name)}</span><span class="chevron">⌄</span></div><div class="top-actions"><span class="save-indicator ${dirty()?'dirty':''}"><i></i>${dirty()?'未保存の変更':'保存済み'}</span><button class="icon-button" id="undo" title="元に戻す (Ctrl+Z)" aria-label="元に戻す" ${history.length?'':'disabled'}>↶</button><button class="icon-button" id="redo" title="やり直す (Ctrl+Shift+Z)" aria-label="やり直す" ${future.length?'':'disabled'}>↷</button><button class="button button-save" id="save"><span>↓</span> ${databaseAvailable ? '保存' : '草稿を退避'}</button><span class="avatar">A</span></div></header><main class="workspace"><aside class="sidebar"><div class="sidebar-heading"><span class="eyebrow">YOUR PROJECT</span><button class="more-button" aria-label="プロジェクトメニュー">•••</button></div><div class="project-card"><div class="project-thumbnail"><svg viewBox="0 0 84 64" aria-hidden="true"><path d="M14 18h48v31H14z"/><path d="M30 18v14h32"/><rect x="24" y="36" width="13" height="8" rx="1"/><rect x="45" y="23" width="12" height="7" rx="1"/></svg><span>01</span></div><div class="project-info"><strong>${escapeHtml(state.project.name)}</strong><small>${state.floorPlans.length} 間取り · ${state.layouts.length} 配置案</small></div><button class="more-button" aria-label="プロジェクト操作">···</button></div><div class="list-heading"><span>間取り</span><button id="add-plan" class="plus-button" aria-label="間取りを追加">＋</button></div><div class="plan-list">${state.floorPlans.map((entry,index) => `<button class="plan-row ${entry.documentId===plan?.documentId?'active':''}" data-plan="${escapeHtml(entry.documentId)}"><span class="plan-glyph ${index%2?'concave':''}"><svg viewBox="0 0 28 28" aria-hidden="true"><path d="M4 4h20v20H4z"/></svg></span><span><strong>${escapeHtml(entry.body.name)}</strong><small>${fmt(planDimensions(entry).widthMm)} × ${fmt(planDimensions(entry).depthMm)} mm</small></span>${entry.documentId===plan?.documentId?'<i class="active-dot"></i>':''}</button>`).join('')}</div><div class="list-heading layout-heading"><span>配置案</span><button id="add-layout" class="plus-button" aria-label="配置案を追加">＋</button></div><div class="layout-list">${layoutsForPlan().map((entry,index) => `<button class="layout-row ${entry.documentId===layout?.documentId?'active':''}" data-layout="${escapeHtml(entry.documentId)}"><span class="layout-number">${String(index+1).padStart(2,'0')}</span><span><strong>${escapeHtml(entry.body.name)}</strong><small>${entry.body.slots.length} 点の家具</small></span><span class="layout-arrow">›</span></button>`).join('') || '<p class="empty-list">この間取りに配置案はありません</p>'}</div><div class="sidebar-footer"><div class="local-badge"><span>⌂</span><div><strong>この端末に保存</strong><small>${recoveryActive ? '復旧用の草稿を表示中' : !databaseAvailable ? 'このブラウザーでは現在保存できません' : 'データは外部送信されません'}</small></div><span class="local-dot"></span></div></div></aside><section class="editor"><div class="editor-toolbar"><div class="breadcrumb"><span>プロジェクト</span><b>/</b><strong>${escapeHtml(plan.body.name)}</strong><b>/</b><strong>${escapeHtml(layout?.body.name || '配置案')}</strong></div><div class="toolbar-right"><label class="select-wrap"><span class="sr-only">間取りを切り替え</span><select id="plan-select">${opts.plans}</select><span>⌄</span></label><label class="select-wrap layout-select"><span class="sr-only">配置案を切り替え</span><select id="layout-select">${opts.layouts}</select><span>⌄</span></label><div class="view-toggle"><button class="${view==='2d'?'active':''}" data-view="2d">2D</button><button class="${view==='3d'?'active':''}" data-view="3d">3D</button></div></div></div><div class="canvas-wrap"><div class="canvas-caption"><div><span class="room-kicker">${view==='2d'?'FLOOR PLAN':'SPATIAL VIEW'}</span><h1>${escapeHtml(layout?.body.name || '')}</h1><p>${escapeHtml(plan.body.name)} <span>·</span> 天井 ${plan.body.ceilingMm==null?'未入力':fmt(plan.body.ceilingMm)+' mm'}</p></div><div class="canvas-meta"><span class="dimension-badge"><i></i>${fmt(planDimensions(plan).widthMm)} <small>×</small> ${fmt(planDimensions(plan).depthMm)} <small>mm</small></span><span class="assumption-badge">想定</span></div></div><div class="canvas-card"><div class="canvas-topline"><div class="canvas-tools"><button class="canvas-tool active" title="選択・移動" aria-label="選択・移動">↖</button><span class="tool-separator"></span><button class="canvas-tool" title="ズームアウト" aria-label="ズームアウト" id="zoom-out">−</button><button class="canvas-tool zoom-label" aria-label="ズーム率">100%</button><button class="canvas-tool" title="ズームイン" aria-label="ズームイン" id="zoom-in">＋</button></div><div class="canvas-actions"><button class="canvas-tool fit-button" id="fit-view">⌗ <span>全体を表示</span></button><button class="canvas-tool simplified-toggle ${simplifiedMode?'active':''}" id="simplified-toggle" aria-pressed="${simplifiedMode}" title="低負荷表示">◌ <span>軽量表示</span></button></div></div><div class="canvas-stage">${roomSvgMarkup()}<span class="north-marker" aria-label="北">N<span>↑</span></span></div><div class="canvas-footer"><div><span class="legend-wall"></span> 壁 <span class="legend-furniture"></span> 家具</div><div>座標: mm <span>·</span> 回転: ミリ度</div></div></div><div class="bottom-stats"><div><span class="stat-icon furniture-stat">▱</span><div><small>配置中の家具</small><strong>${slots.length} <i>点</i></strong></div></div><div><span class="stat-icon area-stat">⌗</span><div><small>お部屋の広さ</small><strong>${(plan.body.vertices.reduce((sum,p,i)=>{const n=plan.body.vertices[(i+1)%plan.body.vertices.length];return sum+p.xMm*n.zMm-n.xMm*p.zMm},0)/2/1e6).toFixed(1)} <i>m²</i></strong></div></div><div class="stat-status ${issueCount?'attention':''}"><span class="status-icon">${issueCount?'!':'✓'}</span><div><small>配置チェック</small><strong>${issueCount?`${issueCount} 件の確認事項`:'大きな問題なし'}</strong></div></div></div></div></section><aside class="inspector"><div class="inspector-tabs"><button data-panel="edit">編集</button><button data-panel="products">商品・セット</button></div><div class="inspector-content">${activePanel === 'edit' ? inspectorMarkup() : commercePanelMarkup()}<section class="inspector-section validation-section"><div class="section-heading"><div><span class="eyebrow">VALIDATION</span><h2>配置チェック</h2></div><span class="validation-count ${issueCount?'has-issues':''}">${issueCount}</span></div>${issueMarkup()}<p class="validation-note">寸法上の検討用です。施工や耐荷重の適合は判定しません。</p></section><section class="inspector-section quick-help"><span class="help-icon">⌘</span><div><strong>キーボードショートカット</strong><small>Tabで家具に移動 · Enterで選択<br>矢印キーで移動 · Rで回転<br>⌘/Ctrl + Z で元に戻す</small></div></section></div></aside></main><div id="live-message" class="toast" role="status" aria-live="polite"></div></div>`;
+  root.querySelectorAll('[data-panel]').forEach((button) => button.classList.toggle('active', button.dataset.panel === activePanel));
+  bindEvents();
+}
+
+function localCoordinates(event, svg) {
+  const point = svg.createSVGPoint(); point.x = event.clientX; point.y = event.clientY;
+  const transformed = point.matrixTransform(svg.getScreenCTM().inverse());
+  const plan = currentPlan(), vertices = plan.body.vertices;
+  const minX = Math.min(...vertices.map((p) => p.xMm)), maxX = Math.max(...vertices.map((p) => p.xMm)), minZ = Math.min(...vertices.map((p) => p.zMm)), maxZ = Math.max(...vertices.map((p) => p.zMm));
+  const margin = Math.max(maxX-minX,maxZ-minZ)*0.12+140, scale = Math.min(720/(maxX-minX+margin*2),500/(maxZ-minZ+margin*2));
+  const x0=(850-(maxX-minX+margin*2)*scale)/2, y0=(580-(maxZ-minZ+margin*2)*scale)/2;
+  return { xMm: Math.round(minX + (transformed.x-x0-margin*scale)/scale), zMm: Math.round(maxZ - (transformed.y-40-y0-margin*scale)/scale) };
+}
+
+function addMySetBranch(sourceSet, sourceLayout, layoutBody, label) {
+  const { layout, mySet } = branchMySet(sourceSet, sourceLayout, layoutBody, label, uid, new Date().toISOString());
+  commit((draft) => {
+    draft.layouts.push(layout);
+    draft.mySets.push(mySet);
+    draft.selection.layoutId = layout.documentId;
+    draft.selection.mySetId = mySet.documentId;
+    draft.selection.slotId = null;
+  });
+}
+
+function duplicateMySet() {
+  const sourceLayout = currentLayout(), sourceSet = currentMySet();
+  if (!sourceLayout || !sourceSet) return;
+  activePanel = 'edit';
+  addMySetBranch(sourceSet, sourceLayout, sourceLayout.body, 'コピー');
+  announce('マイセットと配置案を複製しました');
+}
+
+function applyProductDimensionsAsBranch() {
+  const sourceSet = currentMySet(), sourceLayout = currentLayout();
+  if (sourceSet?.body.mode !== 'proposal' || !sourceLayout) return;
+  const slotId = state.selection.slotId;
+  const sourceChoice = choiceFor(sourceSet, slotId);
+  const product = sourceChoice && productByRevision(sourceChoice.selectedProductRevisionId);
+  const proposal = applyProductDimensions(sourceLayout.body, slotId, product?.body.dimensions);
+  if (!proposal) {
+    announce('商品の幅・奥行き・高さがそろっている候補だけ派生できます', true); return;
+  }
+  addMySetBranch(sourceSet, sourceLayout, proposal, '商品寸法案');
+  announce('元案を残して、商品寸法を反映した派生案を作成しました');
+}
+
+function reviewWarnings(mySet, warnings) {
+  const dialog = document.createElement('dialog');
+  dialog.id = 'confirm-warnings';
+  dialog.className = 'room-dialog';
+  dialog.setAttribute('aria-labelledby', 'confirm-warnings-title');
+  const items = warnings.map((issue) => `<li><strong>${escapeHtml(issue.code)}</strong> ${escapeHtml(issue.message)}</li>`).join('');
+  dialog.innerHTML = `<h2 id="confirm-warnings-title">確定前に警告を確認</h2>
+    <p>${escapeHtml(mySet.body.name)} の保存版を確定します。</p>
+    <ul>${items}</ul>
+    <form method="dialog"><div class="dialog-actions">
+      <button class="button button-light" value="cancel" autofocus>キャンセル</button>
+      <button class="button button-dark" value="accept">警告を確認して確定</button>
+    </div></form>`;
+  dialog.addEventListener('close', () => {
+    dialog.remove();
+    if (dialog.returnValue === 'accept') {
+      void confirmMySet({ revisionId: mySet.revisionId, issueIds: warnings.map((issue) => issue.id) });
+    }
+  }, { once: true });
+  root.append(dialog);
+  dialog.showModal();
+}
+
+async function confirmMySet(review) {
+  if (writePending) return;
+  const mySet = currentMySet();
+  if (!mySet || dirty()) { announce('先に現在の内容を保存してください', true); return; }
+  if (confirmedAt(mySet)) return;
+  const issues = currentIssues();
+  if (issues.some((item) => item.severity === 'BLOCK' || item.severity === 'UNKNOWN')) { announce('BLOCKまたはUNKNOWNが残っているため確定できません', true); return; }
+  if (mySet.body.mode === 'strict' && issues.some((item) => item.code === 'SLOT_LIMIT')) { announce('厳密モードでは固定上限を超える案を確定できません', true); return; }
+  const warnings = issues.filter((item) => item.severity === 'WARN');
+  const issueIds = [...new Set(warnings.map((item) => item.id))].sort();
+  if (review && (review.revisionId !== mySet.revisionId || JSON.stringify([...new Set(review.issueIds)].sort()) !== JSON.stringify(issueIds))) {
+    announce('案または警告が変更されました。もう一度内容を確認してください', true);
+    return;
+  }
+  if (warnings.length && !review) { reviewWarnings(mySet, warnings); return; }
+  const confirmation = { revisionId: mySet.revisionId, confirmedAt: new Date().toISOString(), validatorVersion: 1, acceptedWarnings: issueIds };
+  const next = deep(state);
+  next.confirmations.push(confirmation);
+  writePending = true;
+  try {
+    await saveWorkspace(next);
+    state.confirmations = deep(next.confirmations);
+    lastSaved = next;
+    render(); announce('このマイセット版を確定しました');
+  } catch (error) { announce(`確定を保存できませんでした。${error.message}`, true); }
+  finally { writePending = false; }
+}
+
+function bindEvents() {
+  document.querySelector('#undo').onclick = undo;
+  document.querySelector('#redo').onclick = redo;
+  document.querySelector('#save').onclick = save;
+  document.querySelectorAll('[data-panel]').forEach((button) => button.onclick = () => { activePanel = button.dataset.panel; render(); });
+  document.querySelector('#create-myset')?.addEventListener('click', () => {
+    const layout = currentLayout(); if (!layout) return;
+    activePanel = 'products';
+    commit((draft) => { const source = draft.layouts.find((item) => item.documentId === layout.documentId); const item = makeMySet(source, `${source.body.name} のマイセット`); draft.mySets.push(item); draft.selection.mySetId = item.documentId; });
+  });
+  document.querySelector('#product-form')?.addEventListener('submit', (event) => {
+    event.preventDefault(); const data = new FormData(event.currentTarget), name = String(data.get('name') || '').trim(), urlText = String(data.get('url') || '').trim();
+    const dimension = (key) => data.get(key) === '' ? null : Number(data.get(key));
+    const dims = { widthMm: dimension('width'), depthMm: dimension('depth'), heightMm: dimension('height') };
+    const priceValue = data.get('price') === '' ? null : Number(data.get('price'));
+    if (!name || Object.values(dims).some((value) => value !== null && (!Number.isInteger(value) || value <= 0)) || (priceValue !== null && (!Number.isInteger(priceValue) || priceValue < 0))) { announce('商品名、寸法、価格を確認してください', true); return; }
+    let sourceUrl = null;
+    if (urlText) { try { const parsed = new URL(urlText); if (!['http:', 'https:'].includes(parsed.protocol)) throw new Error(); sourceUrl = parsed.href; } catch { announce('URLはhttpまたはhttpsで入力してください', true); return; } }
+    const now = new Date().toISOString();
+    const product = { documentId: uid('product'), revisionId: uid('pr'), version: 1, parentRevisionId: null, forkedFromRevisionId: null, projectId: state.project.id, createdAt: now,
+      body: { schemaVersion: 1, name, sourceUrl, dimensions: dims, price: priceValue === null ? null : { amountMinor: priceValue, currency: 'JPY', checkedAt: now.slice(0, 10) }, source: 'manual' } };
+    commit((draft) => {
+      draft.products.push(product);
+      const set = draft.mySets.find((item) => item.documentId === draft.selection.mySetId), slotId = draft.selection.slotId;
+      const choice = set?.body.choices.find((item) => item.slotId === slotId);
+      if (choice && !choice.candidateProductRevisionIds.includes(product.revisionId)) choice.candidateProductRevisionIds.push(product.revisionId);
+    });
+    event.currentTarget.reset(); announce('商品候補を保存しました。URLへのアクセスは行っていません。');
+  });
+  document.querySelector('#myset-form')?.addEventListener('submit', (event) => {
+    event.preventDefault(); const data = new FormData(event.currentTarget), setId = state.selection.mySetId;
+    const targetLayout = state.layouts.find((item) => item.documentId === data.get('layoutId'));
+    const budget = data.get('budget') === '' ? null : Number(data.get('budget'));
+    if (budget !== null && (!Number.isInteger(budget) || budget < 0)) { announce('予算は0以上の整数で入力してください', true); return; }
+    commit((draft) => {
+      const set = draft.mySets.find((item) => item.documentId === setId); if (!set) return;
+      set.body.name = String(data.get('name')).trim() || set.body.name; set.body.mode = data.get('mode');
+      set.body.tags = [...new Set(String(data.get('tags') || '').split(',').map((item) => item.trim()).filter(Boolean))]; set.body.budgetMinor = budget;
+      if (targetLayout && targetLayout.revisionId !== set.body.layoutRevisionId) {
+        const prior = new Map(set.body.choices.map((choice) => [choice.slotId, choice]));
+        set.body.layoutRevisionId = targetLayout.revisionId;
+        set.body.choices = targetLayout.body.slots.map((slot) => prior.get(slot.id) || { slotId: slot.id, ownership: 'planned', selectedProductRevisionId: null, candidateProductRevisionIds: [] });
+        draft.selection.layoutId = targetLayout.documentId; draft.selection.slotId = null;
+      }
+    });
+  });
+  document.querySelectorAll('[data-open-myset]').forEach((button) => button.onclick = () => {
+    const set = state.mySets.find((item) => item.documentId === button.dataset.openMyset), layout = layoutByRevision(set?.body.layoutRevisionId);
+    if (!set || !layout) return;
+    const plan = state.floorPlans.find((item) => item.revisionId === layout.body.floorPlanRevisionId);
+    if (!plan) { announce('このマイセットが参照する間取り版がありません', true); return; }
+    if (state.layouts.some((item) => item.revisionId === layout.revisionId)) {
+      selectOnly((draft) => { draft.selection.mySetId = set.documentId; draft.selection.layoutId = layout.documentId; draft.selection.floorPlanId = plan.documentId; draft.selection.slotId = null; });
+      return;
+    }
+    commit((draft) => {
+      const layoutBranch = deep(layout); layoutBranch.documentId = uid('layout'); layoutBranch.revisionId = uid('lr'); layoutBranch.version = 1;
+      layoutBranch.parentRevisionId = null; layoutBranch.forkedFromRevisionId = layout.revisionId; layoutBranch.createdAt = new Date().toISOString();
+      const setBranch = deep(set); setBranch.documentId = uid('myset'); setBranch.revisionId = uid('sr'); setBranch.version = 1;
+      setBranch.parentRevisionId = null; setBranch.forkedFromRevisionId = set.revisionId; setBranch.createdAt = new Date().toISOString();
+      setBranch.body.name = `${set.body.name}（再開）`; setBranch.body.layoutRevisionId = layoutBranch.revisionId;
+      draft.layouts.push(layoutBranch); draft.mySets.push(setBranch); draft.selection.layoutId = layoutBranch.documentId;
+      draft.selection.mySetId = setBranch.documentId; draft.selection.floorPlanId = plan.documentId; draft.selection.slotId = null;
+    });
+    announce('元のマイセットを残して、以前の配置版から編集用の分岐を作りました');
+  });
+  document.querySelectorAll('[data-add-candidate]').forEach((button) => button.onclick = () => {
+    const setId = state.selection.mySetId, slotId = state.selection.slotId, revisionId = button.dataset.addCandidate;
+    commit((draft) => { const choice = draft.mySets.find((item) => item.documentId === setId)?.body.choices.find((item) => item.slotId === slotId); if (choice && !choice.candidateProductRevisionIds.includes(revisionId)) choice.candidateProductRevisionIds.push(revisionId); });
+  });
+  document.querySelectorAll('[data-select-product]').forEach((button) => button.onclick = () => {
+    const setId = state.selection.mySetId, slotId = state.selection.slotId, revisionId = button.dataset.selectProduct;
+    commit((draft) => { const choice = draft.mySets.find((item) => item.documentId === setId)?.body.choices.find((item) => item.slotId === slotId); if (choice?.candidateProductRevisionIds.includes(revisionId)) choice.selectedProductRevisionId = revisionId; });
+  });
+  document.querySelectorAll('[data-remove-candidate]').forEach((button) => button.onclick = () => {
+    const setId = state.selection.mySetId, slotId = state.selection.slotId, revisionId = button.dataset.removeCandidate;
+    commit((draft) => {
+      const choice = draft.mySets.find((item) => item.documentId === setId)?.body.choices.find((item) => item.slotId === slotId);
+      if (!choice) return;
+      choice.candidateProductRevisionIds = choice.candidateProductRevisionIds.filter((id) => id !== revisionId);
+      if (choice.selectedProductRevisionId === revisionId) choice.selectedProductRevisionId = null;
+    });
+  });
+  document.querySelectorAll('[data-ownership]').forEach((select) => select.onchange = () => {
+    const setId = state.selection.mySetId, slotId = select.dataset.ownership, ownership = select.value;
+    commit((draft) => { const choice = draft.mySets.find((item) => item.documentId === setId)?.body.choices.find((item) => item.slotId === slotId); if (choice) choice.ownership = ownership; });
+  });
+  document.querySelector('#set-filter-tag')?.addEventListener('change', (event) => { setFilters.tag = event.target.value; setFilters.page = 1; render(); });
+  document.querySelector('#set-filter-type')?.addEventListener('change', (event) => { setFilters.furnitureType = event.target.value; setFilters.page = 1; render(); });
+  document.querySelector('#set-sort')?.addEventListener('change', (event) => { setFilters.sort = event.target.value; setFilters.page = 1; render(); });
+  document.querySelectorAll('[data-page]').forEach((button) => button.onclick = () => { setFilters.page += button.dataset.page === 'next' ? 1 : -1; render(); });
+  document.querySelector('#apply-product-dimensions')?.addEventListener('click', applyProductDimensionsAsBranch);
+  document.querySelector('#duplicate-myset')?.addEventListener('click', duplicateMySet);
+  document.querySelector('#confirm-myset')?.addEventListener('click', () => confirmMySet());
+  document.querySelectorAll('[data-plan]').forEach((button) => button.onclick = () => {
+    selectOnly((draft) => { draft.selection.floorPlanId = button.dataset.plan; const first = layoutsForPlan(draft.floorPlans.find((p) => p.documentId === button.dataset.plan))[0]; draft.selection.layoutId = first?.documentId || ''; draft.selection.mySetId = draft.mySets.find((item) => item.body.layoutRevisionId === first?.revisionId)?.documentId || ''; draft.selection.slotId = null; });
+  });
+  document.querySelectorAll('[data-layout]').forEach((button) => button.onclick = () => selectOnly((draft) => { draft.selection.layoutId = button.dataset.layout; const layout = draft.layouts.find((item) => item.documentId === button.dataset.layout); draft.selection.mySetId = draft.mySets.find((item) => item.body.layoutRevisionId === layout?.revisionId)?.documentId || ''; draft.selection.slotId = null; }));
+  document.querySelector('#plan-select').onchange = (event) => {
+    const nextPlan = state.floorPlans.find((item) => item.documentId === event.target.value);
+    selectOnly((draft) => { draft.selection.floorPlanId = nextPlan.documentId; const first = layoutsForPlan(nextPlan)[0]; draft.selection.layoutId = first?.documentId || ''; draft.selection.mySetId = draft.mySets.find((item) => item.body.layoutRevisionId === first?.revisionId)?.documentId || ''; draft.selection.slotId = null; });
+  };
+  document.querySelector('#layout-select').onchange = (event) => selectOnly((draft) => { draft.selection.layoutId = event.target.value; const layout = draft.layouts.find((item) => item.documentId === event.target.value); draft.selection.mySetId = draft.mySets.find((item) => item.body.layoutRevisionId === layout?.revisionId)?.documentId || ''; draft.selection.slotId = null; });
+  document.querySelectorAll('[data-view]').forEach((button) => button.onclick = () => {
+    try { view = button.dataset.view; render(); }
+    catch (error) { view = '2d'; render(); announce(`3D表示を開けなかったため2D表示に戻しました。${error.message}`, true); }
+  });
+  document.querySelector('#add-plan').onclick = () => openRoomDialog();
+  document.querySelector('#add-layout').onclick = () => {
+    const plan = currentPlan();
+    commit((draft) => { const targetPlan = draft.floorPlans.find((entry) => entry.documentId === plan.documentId); const layout = createLayoutDocument(targetPlan, `新しい配置案 ${layoutsForPlan(plan).length+1}`); draft.layouts.push(layout); draft.selection.layoutId = layout.documentId; draft.selection.mySetId = ''; draft.selection.slotId = null; });
+  };
+  document.querySelectorAll('[data-add]').forEach((button) => button.onclick = () => addFurniture(button.dataset.add));
+  document.querySelectorAll('[data-migrate]').forEach((button) => button.onclick = () => {
+    const source = state.layouts.find((entry) => entry.documentId === button.dataset.migrate), plan = currentPlan();
+    if (!source || !plan) return;
+    commit((draft) => {
+      const activePlan = draft.floorPlans.find((entry) => entry.documentId === plan.documentId);
+      const copy = createLayoutDocument(activePlan, `${source.body.name} のコピー`);
+      copy.forkedFromRevisionId = source.revisionId; copy.body.slots = deep(source.body.slots);
+      draft.layouts.push(copy); draft.selection.layoutId = copy.documentId; draft.selection.mySetId = ''; draft.selection.slotId = null;
+    });
+    announce('配置案をコピーしました。新しい間取りに合うか確認してください。');
+  });
+  document.querySelector('#delete-slot')?.addEventListener('click', () => commit((draft) => { const target = draft.layouts.find((entry) => entry.documentId === draft.selection.layoutId); target.body.slots = target.body.slots.filter((slot) => slot.id !== draft.selection.slotId); draft.selection.slotId = null; }));
+  document.querySelector('#slot-form')?.addEventListener('submit', (event) => {
+    event.preventDefault(); const data = new FormData(event.currentTarget); const slotId = state.selection.slotId;
+    const numbers = ['widthMm','depthMm','heightMm','xMm','zMm','yawDeg'].map((key) => Number(data.get(key)));
+    if (numbers.some((n) => !Number.isFinite(n)) || numbers.slice(0,3).some((n) => n <= 0)) { announce('寸法は1以上のmmで入力してください', true); return; }
+    commit((draft) => { const layout = draft.layouts.find((entry) => entry.documentId === draft.selection.layoutId); const slot = layout.body.slots.find((entry) => entry.id === slotId); layout.body.name = String(data.get('layoutName')).trim() || layout.body.name; Object.assign(slot.dimensions, { widthMm: numbers[0], depthMm: numbers[1], heightMm: numbers[2] }); Object.assign(slot.pose, { xMm: numbers[3], zMm: numbers[4], yawMilliDeg: normalizeAngle(numbers[5] * 1000) }); slot.appearance = { color: data.get('color'), material: data.get('material') }; });
+  });
+  document.querySelector('#plan-form')?.addEventListener('submit', (event) => {
+    event.preventDefault(); const form = event.currentTarget, data = new FormData(form), plan = currentPlan();
+    const vertices = plan.body.vertices.map((vertex, i) => ({ ...vertex, xMm: Number(data.get(`vx${i}`)), zMm: Number(data.get(`vz${i}`)) }));
+    if (vertices.some((p) => !Number.isInteger(p.xMm) || !Number.isInteger(p.zMm))) { announce('座標は整数mmで入力してください', true); return; }
+    const candidate = { ...deep(plan.body), name: String(data.get('name')).trim() || '間取り', ceilingMm: data.get('ceilingMm') === '' ? null : Number(data.get('ceilingMm')), vertices };
+    const validation = validateFloorPlan(candidate);
+    if (!validation.valid) { announce(validation.errors[0], true); return; }
+    const normalized = normalizeFloorPlan(candidate);
+    commit((draft) => { const target = draft.floorPlans.find((entry) => entry.documentId === plan.documentId); target.body = normalized; });
+  });
+  document.querySelectorAll('.furniture[data-slot]').forEach((group) => {
+    group.addEventListener('click', () => selectOnly((draft) => { draft.selection.slotId = group.dataset.slot; }));
+    group.addEventListener('keydown', (event) => {
+      const selecting = event.key === 'Enter' || event.key === ' ';
+      if (!selecting && !['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'r', 'R', 'Delete', 'Backspace'].includes(event.key)) return;
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const slotId = group.dataset.slot;
+      if (selecting) selectOnly((draft) => { draft.selection.slotId = slotId; });
+      else {
+        state.selection.slotId = slotId;
+        moveSelected(event.key, event.shiftKey ? 500 : 100);
+      }
+      root.querySelector(`.furniture[data-slot="${CSS.escape(slotId)}"]`)?.focus();
+    });
+    group.addEventListener('pointerdown', (event) => {
+      if (view !== '2d' || event.button !== 0) return;
+      event.preventDefault(); group.setPointerCapture(event.pointerId);
+      const current = currentLayout().body.slots.find((slot) => slot.id === group.dataset.slot);
+      const svg = group.closest('svg');
+      drag = {
+        slotId: group.dataset.slot, start: deep(state), svg,
+        startPose: { xMm: current.pose.xMm, zMm: current.pose.zMm },
+        origin: localCoordinates(event, svg),
+      };
+      state.selection.slotId = group.dataset.slot;
+    });
+    group.addEventListener('pointermove', (event) => {
+      if (!drag || drag.slotId !== group.dataset.slot || !group.hasPointerCapture(event.pointerId)) return;
+      const point = draggedPosition(event);
+      group.setAttribute('data-x', point.xMm); group.setAttribute('data-z', point.zMm);
+      const p = svgPlanPosition(drag.svg, point.xMm, point.zMm); group.setAttribute('transform', group.getAttribute('transform').replace(/^translate\([^)]*\)/, `translate(${p.x} ${p.y})`));
+    });
+    group.addEventListener('pointerup', (event) => {
+      if (!drag || drag.slotId !== group.dataset.slot) return;
+      const point = draggedPosition(event); const before = drag.start, startPose = drag.startPose; drag = null;
+      const changed = deep(before); changed.selection.slotId = group.dataset.slot;
+      const target = changed.layouts.find((entry) => entry.documentId === changed.selection.layoutId).body.slots.find((slot) => slot.id === group.dataset.slot);
+      target.pose.xMm = point.xMm; target.pose.zMm = point.zMm;
+        if (point.xMm !== startPose.xMm || point.zMm !== startPose.zMm) { history.push(before); if(history.length>80) history.shift(); future=[]; state=changed; if (recoveryActive) saveRecoveryDraft(state); render(); }
+      else { state = changed; render(); }
+    });
+  });
+  document.querySelectorAll('[data-target]').forEach((button) => button.onclick = () => {
+    const id = button.dataset.target, slot = currentLayout().body.slots.find((entry) => entry.id === id);
+    if (slot) { selectOnly((draft) => { draft.selection.slotId = slot.id; }); document.querySelector('.inspector')?.scrollTo({ top: 0, behavior: 'smooth' }); }
+  });
+  document.querySelector('#fit-view').onclick = () => { document.querySelector('.canvas-stage')?.scrollTo({ top: 0, left: 0, behavior: 'smooth' }); announce('間取り全体を表示しています'); };
+  document.querySelector('#zoom-in').onclick = () => zoomCanvas(1.12);
+  document.querySelector('#zoom-out').onclick = () => zoomCanvas(0.89);
+  document.querySelector('#simplified-toggle').onclick = () => { simplifiedMode = !simplifiedMode; render(); announce(simplifiedMode ? '低負荷表示を有効にしました' : '標準表示に戻しました'); };
+  document.onkeydown = keyHandler;
+}
+
+// REQ-02 / T02: retain the offset between the grabbed point and the furniture center.
+function draggedPosition(event) {
+  const point = localCoordinates(event, drag.svg);
+  return {
+    xMm: drag.startPose.xMm + point.xMm - drag.origin.xMm,
+    zMm: drag.startPose.zMm + point.zMm - drag.origin.zMm,
+  };
+}
+
+function svgPlanPosition(svg, xMm, zMm) {
+  const plan = currentPlan(), vertices = plan.body.vertices;
+  const minX = Math.min(...vertices.map((p) => p.xMm)), maxX = Math.max(...vertices.map((p) => p.xMm)), minZ = Math.min(...vertices.map((p) => p.zMm)), maxZ = Math.max(...vertices.map((p) => p.zMm));
+  const margin=Math.max(maxX-minX,maxZ-minZ)*0.12+140,scale=Math.min(720/(maxX-minX+margin*2),500/(maxZ-minZ+margin*2)),x0=(850-(maxX-minX+margin*2)*scale)/2,y0=(580-(maxZ-minZ+margin*2)*scale)/2;
+  return { x:x0+margin*scale+(xMm-minX)*scale, y:40+y0+(maxZ-zMm+margin)*scale };
+}
+
+function moveSelected(key, step) {
+  const slot = selectedSlot(); if (!slot) return;
+  if (key === 'Delete' || key === 'Backspace') { document.querySelector('#delete-slot')?.click(); return; }
+  commit((draft) => {
+    const target = draft.layouts.find((entry) => entry.documentId === draft.selection.layoutId).body.slots.find((entry) => entry.id === slot.id);
+    if (key === 'ArrowLeft') target.pose.xMm -= step;
+    if (key === 'ArrowRight') target.pose.xMm += step;
+    if (key === 'ArrowUp') target.pose.zMm -= step;
+    if (key === 'ArrowDown') target.pose.zMm += step;
+    if (key.toLowerCase() === 'r') target.pose.yawMilliDeg = normalizeAngle((target.pose.yawMilliDeg || 0) + 15000);
+  });
+}
+
+function keyHandler(event) {
+  if (document.querySelector('#confirm-warnings[open]')) return;
+  const tag = document.activeElement?.tagName;
+  const typing = ['INPUT','TEXTAREA','SELECT'].includes(tag) || document.activeElement?.isContentEditable;
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') { event.preventDefault(); save(); }
+  else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z') { event.preventDefault(); event.shiftKey ? redo() : undo(); }
+  else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'y') { event.preventDefault(); redo(); }
+  else if (!typing && ['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','r','R','Delete','Backspace'].includes(event.key)) { event.preventDefault(); moveSelected(event.key, event.shiftKey ? 500 : 100); }
+}
+
+function zoomCanvas(factor) {
+  const svg = document.querySelector('.room-canvas'); if (!svg) return;
+  const old = Number(svg.dataset.zoom || 1), value = Math.max(0.6, Math.min(1.8, old * factor));
+  svg.dataset.zoom = value; svg.style.transform = `scale(${value})`; svg.style.transformOrigin = 'center center';
+}
+
+function openRoomDialog() {
+  const dialog = document.createElement('dialog'); dialog.className = 'room-dialog';
+  dialog.innerHTML = `<form method="dialog" id="new-room-form"><div class="dialog-top"><div><span class="eyebrow">NEW FLOOR PLAN</span><h2>間取りを追加</h2></div><button class="icon-button" value="cancel" aria-label="閉じる">×</button></div><label>間取り名<input name="name" value="新しい間取り" maxlength="80" required></label><div class="field-grid"><label>横幅 <span>mm</span><input name="width" type="number" min="1000" max="50000" step="100" value="4600" required></label><label>奥行き <span>mm</span><input name="depth" type="number" min="1000" max="50000" step="100" value="3600" required></label></div><label>形状<select name="shape"><option value="rectangle">矩形</option><option value="l">L字</option></select></label><div class="dialog-actions"><button class="button button-light" value="cancel">キャンセル</button><button class="button button-dark" id="create-room" value="default">間取りを作成</button></div></form>`;
+  root.append(dialog); dialog.showModal();
+  dialog.querySelector('#new-room-form').addEventListener('submit', (event) => {
+    if (event.submitter?.id !== 'create-room') return;
+    event.preventDefault(); const data = new FormData(event.currentTarget), width = Number(data.get('width')), depth = Number(data.get('depth'));
+    if (!Number.isInteger(width) || !Number.isInteger(depth) || width < 1000 || depth < 1000) return;
+    commit(() => createFloorPlan(data.get('shape'), width, depth, String(data.get('name')).trim() || '新しい間取り'));
+    dialog.close(); dialog.remove(); announce('間取りと配置案を追加しました');
+  });
+  dialog.addEventListener('close', () => dialog.remove(), { once: true });
+}
+
+async function resetPublicDemo() {
+  const button = document.querySelector('#demo-reset');
+  const status = document.querySelector('#demo-reset-status');
+  if (!button || !status || writePending) return;
+  if (!window.confirm('この公開デモに保存したデータと未保存の編集を削除し、合成サンプルに戻します。よろしいですか？')) return;
+  writePending = true;
+  button.disabled = true;
+  status.textContent = '初期化中…';
+  try {
+    await clearDemoWorkspace();
+    window.location.reload();
+  } catch (error) {
+    status.textContent = '初期化を完了できませんでした。保存済みデータや復旧草稿が一部残っている可能性があります。再試行してください。';
+    writePending = false;
+    button.disabled = false;
+  }
+}
+
+initialize().then(() => {
+  const button = document.querySelector('#demo-reset');
+  if (button) {
+    button.onclick = resetPublicDemo;
+    button.disabled = false;
+  }
+}).catch((error) => {
+  root.innerHTML = `<main class="fatal-error"><h1>デモを開けませんでした</h1><p>${escapeHtml(error.message)}</p><p>ページを再読み込みしてください。</p></main>`;
+});
