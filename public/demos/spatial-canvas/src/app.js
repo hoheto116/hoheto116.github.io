@@ -309,9 +309,9 @@ function room3dSvg(plan, layout) {
     const id = escapeHtml(slot.id), selected = slot.id === state.selection.slotId ? ' selected' : '', color = colorFor(slot.type, slot.appearance);
     const label = !simplifiedMode && (component.id === `${slot.id}:deck` || component.id === slot.id);
     const sides = simplifiedMode ? '' : `${poly([bottom[0],bottom[1],top[1],top[0]], 'box-side', `fill="${color}"`)}${poly([bottom[1],bottom[2],top[2],top[1]], 'box-side-alt', `fill="${color}"`)}`;
-    return `<g class="box-3d furniture${selected}" data-slot="${id}" tabindex="0" role="button" aria-label="${escapeHtml(prettyType(slot.type))}を選択">${sides}${poly(top, 'box-top', `fill="${color}"`)}${label?`<text x="${top.reduce((sum,q)=>sum+q.x,0)/4}" y="${top.reduce((sum,q)=>sum+q.y,0)/4}" class="box-label">${escapeHtml(prettyType(slot.type))}</text>`:''}</g>`;
+    return `<g class="box-3d furniture${selected}" data-slot="${id}" data-x="${slot.pose.xMm}" data-z="${slot.pose.zMm}" tabindex="0" role="button" aria-label="${escapeHtml(prettyType(slot.type))}を選択">${sides}${poly(top, 'box-top', `fill="${color}"`)}${label?`<text x="${top.reduce((sum,q)=>sum+q.x,0)/4}" y="${top.reduce((sum,q)=>sum+q.y,0)/4}" class="box-label">${escapeHtml(prettyType(slot.type))}</text>`:''}</g>`;
   })).join('');
-  return `<svg class="room-canvas isometric" viewBox="0 0 850 580" role="img" aria-label="家具の高さを含む3D配置表示">${floor}${walls}${boxes}<text x="28" y="550" class="canvas-scale">立体表示 · 寸法と回転は2Dと共通</text></svg>`;
+  return `<svg class="room-canvas isometric" viewBox="0 0 850 580" data-iso-scale="${scale}" role="application" aria-label="3D間取り編集。家具をドラッグまたは選択し、矢印キーで移動、Rキーで回転できます">${floor}${walls}${boxes}<text x="28" y="550" class="canvas-scale">立体表示 · ドラッグで床面に沿って移動</text></svg>`;
 }
 function furnitureCorners3d(slot) {
   const d=slot.dimensions||{}, w=d.widthMm||400, dep=d.depthMm||400, h=d.heightMm||500, a=((slot.pose.yawMilliDeg||0)/1000)*Math.PI/180, c=Math.cos(a), s=Math.sin(a);
@@ -408,9 +408,13 @@ function render() {
   bindEvents();
 }
 
-function localCoordinates(event, svg) {
+function svgPointerPosition(event, svg) {
   const point = svg.createSVGPoint(); point.x = event.clientX; point.y = event.clientY;
-  const transformed = point.matrixTransform(svg.getScreenCTM().inverse());
+  return point.matrixTransform(svg.getScreenCTM().inverse());
+}
+
+function localCoordinates(event, svg) {
+  const transformed = svgPointerPosition(event, svg);
   const plan = currentPlan(), vertices = plan.body.vertices;
   const minX = Math.min(...vertices.map((p) => p.xMm)), maxX = Math.max(...vertices.map((p) => p.xMm)), minZ = Math.min(...vertices.map((p) => p.zMm)), maxZ = Math.max(...vertices.map((p) => p.zMm));
   const margin = Math.max(maxX-minX,maxZ-minZ)*0.12+140, scale = Math.min(720/(maxX-minX+margin*2),500/(maxZ-minZ+margin*2));
@@ -660,32 +664,58 @@ function bindEvents() {
       root.querySelector(`.furniture[data-slot="${CSS.escape(slotId)}"]`)?.focus();
     });
     group.addEventListener('pointerdown', (event) => {
-      if (view !== '2d' || event.button !== 0) return;
-      event.preventDefault(); group.setPointerCapture(event.pointerId);
-      const current = currentLayout().body.slots.find((slot) => slot.id === group.dataset.slot);
+      if (event.button !== 0 || drag) return;
       const svg = group.closest('svg');
+      const current = currentLayout().body.slots.find((slot) => slot.id === group.dataset.slot);
+      if (!current || !svg) return;
+      const isometric = svg.classList.contains('isometric');
+      const isoScale = isometric ? Number(svg.dataset.isoScale) : null;
+      if (isometric && (!Number.isFinite(isoScale) || isoScale <= 0)) return;
+      const origin = isometric ? svgPointerPosition(event, svg) : localCoordinates(event, svg);
+      event.preventDefault(); group.setPointerCapture(event.pointerId);
+      const pieces = Array.from(svg.querySelectorAll(`.furniture[data-slot="${CSS.escape(group.dataset.slot)}"]`));
       drag = {
-        slotId: group.dataset.slot, start: deep(state), svg,
-        startPose: { xMm: current.pose.xMm, zMm: current.pose.zMm },
-        origin: localCoordinates(event, svg),
+        pointerId: event.pointerId, slotId: group.dataset.slot, start: deep(state), svg,
+        isometric, isoScale, pieces,
+        startPose: { xMm: current.pose.xMm, zMm: current.pose.zMm }, origin,
       };
       state.selection.slotId = group.dataset.slot;
+      svg.querySelectorAll('.furniture').forEach((piece) => piece.classList.toggle('selected', piece.dataset.slot === group.dataset.slot));
     });
     group.addEventListener('pointermove', (event) => {
-      if (!drag || drag.slotId !== group.dataset.slot || !group.hasPointerCapture(event.pointerId)) return;
+      if (!drag || drag.pointerId !== event.pointerId || drag.slotId !== group.dataset.slot || !group.hasPointerCapture(event.pointerId)) return;
       const point = draggedPosition(event);
-      group.setAttribute('data-x', point.xMm); group.setAttribute('data-z', point.zMm);
-      const p = svgPlanPosition(drag.svg, point.xMm, point.zMm); group.setAttribute('transform', group.getAttribute('transform').replace(/^translate\([^)]*\)/, `translate(${p.x} ${p.y})`));
+      if (drag.isometric) {
+        // Move every occupied component of the same slot by the same projected floor-plane delta.
+        const delta = project3d(point.xMm - drag.startPose.xMm, 0, point.zMm - drag.startPose.zMm);
+        for (const piece of drag.pieces) {
+          piece.setAttribute('data-x', point.xMm); piece.setAttribute('data-z', point.zMm);
+          piece.setAttribute('transform', `translate(${delta.x * drag.isoScale} ${delta.y * drag.isoScale})`);
+        }
+      } else {
+        group.setAttribute('data-x', point.xMm); group.setAttribute('data-z', point.zMm);
+        const p = svgPlanPosition(drag.svg, point.xMm, point.zMm);
+        group.setAttribute('transform', group.getAttribute('transform').replace(/^translate\([^)]*\)/, `translate(${p.x} ${p.y})`));
+      }
     });
     group.addEventListener('pointerup', (event) => {
-      if (!drag || drag.slotId !== group.dataset.slot) return;
-      const point = draggedPosition(event); const before = drag.start, startPose = drag.startPose; drag = null;
+      if (!drag || drag.pointerId !== event.pointerId || drag.slotId !== group.dataset.slot) return;
+      const point = draggedPosition(event), before = drag.start, startPose = drag.startPose;
+      drag = null;
       const changed = deep(before); changed.selection.slotId = group.dataset.slot;
       const target = changed.layouts.find((entry) => entry.documentId === changed.selection.layoutId).body.slots.find((slot) => slot.id === group.dataset.slot);
       target.pose.xMm = point.xMm; target.pose.zMm = point.zMm;
-        if (point.xMm !== startPose.xMm || point.zMm !== startPose.zMm) { history.push(before); if(history.length>80) history.shift(); future=[]; state=changed; if (recoveryActive) saveRecoveryDraft(state); render(); }
-      else { state = changed; render(); }
+      if (point.xMm !== startPose.xMm || point.zMm !== startPose.zMm) {
+        history.push(before); if (history.length > 80) history.shift(); future = [];
+        state = changed; if (recoveryActive) saveRecoveryDraft(state); render();
+      } else { state = changed; render(); }
     });
+    const cancelDrag = (event) => {
+      if (!drag || drag.pointerId !== event.pointerId || drag.slotId !== group.dataset.slot) return;
+      const before = drag.start; drag = null; state = before; render();
+    };
+    group.addEventListener('pointercancel', cancelDrag);
+    group.addEventListener('lostpointercapture', cancelDrag);
   });
   document.querySelectorAll('[data-target]').forEach((button) => button.onclick = () => {
     const id = button.dataset.target, slot = currentLayout().body.slots.find((entry) => entry.id === id);
@@ -700,6 +730,16 @@ function bindEvents() {
 
 // REQ-02 / T02: retain the offset between the grabbed point and the furniture center.
 function draggedPosition(event) {
+  if (drag.isometric) {
+    const point = svgPointerPosition(event, drag.svg), angle = Math.PI / 6;
+    // Invert project3d(dx, 0, dz). Height does not change during a floor-plane drag.
+    const difference = (point.x - drag.origin.x) / (drag.isoScale * Math.cos(angle));
+    const sum = (point.y - drag.origin.y) / (drag.isoScale * Math.sin(angle));
+    return {
+      xMm: drag.startPose.xMm + Math.round((sum + difference) / 2),
+      zMm: drag.startPose.zMm + Math.round((sum - difference) / 2),
+    };
+  }
   const point = localCoordinates(event, drag.svg);
   return {
     xMm: drag.startPose.xMm + point.xMm - drag.origin.xMm,
