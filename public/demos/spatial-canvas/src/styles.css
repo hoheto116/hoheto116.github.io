@@ -326,3 +326,93 @@ body.canvas-focus .tool-panel{display:none}
   .compact-demo .demo-banner-actions a,.compact-demo .demo-banner-actions button,.compact-demo summary{font-size:9px}
   .unified-editor .canvas-tool{width:30px;min-width:30px}
 }
+
+/* Walkthrough is an independent screen: canvas and controls never overlap. */
+body.walk-mode-active>.demo-banner{display:none}
+.walk-screen{display:grid;grid-template-rows:auto minmax(0,1fr) auto;width:100%;height:100%;min-width:0;min-height:0;overflow:hidden;background:#f4f4ec;color:#304c45}
+.walk-header{display:flex;align-items:center;gap:14px;justify-content:space-between;padding:8px 18px;background:#fffefa;border-bottom:1px solid #dce4d9}
+.walk-heading{display:flex;align-items:center;gap:8px;min-width:0;flex:1}
+.walk-heading .person-mascot{width:33px;height:37px;flex:none}
+.walk-heading strong,.walk-heading small{display:block;line-height:1.3}
+.walk-heading strong{font-size:15px}.walk-heading small{font-size:10px;color:#63786b}
+.walk-view-tabs{display:flex;gap:3px;padding:3px;border:1px solid #d4dfd1;border-radius:9px;background:#f1f4ec}
+.walk-view-tabs button,.walk-close{border:0;border-radius:7px;background:transparent;color:#3d5c4e;min-height:39px;padding:4px 13px;font-size:13px;font-weight:700;cursor:pointer}
+.walk-view-tabs button[aria-pressed=true]{background:#36584a;color:white}
+.walk-close{width:45px;min-width:45px;font-size:27px;background:#eff2e9;border:1px solid #dce4d8;padding:0;line-height:1}
+.walk-scene{min-height:0;min-width:0;overflow:hidden;padding:8px 12px;display:flex}
+.walk-screen .canvas-stage{flex:1;min-height:0;max-height:none;height:auto;width:100%;border:1px solid #dbe3d6;border-radius:12px;overflow:hidden;touch-action:none}
+.walk-screen .room-canvas{position:absolute;inset:0;width:100%;height:100%;max-width:none;max-height:none;min-height:0;touch-action:none}
+.walk-screen.walk-fps .canvas-stage{cursor:grab}
+.walk-screen .walkthrough-svg{border-radius:inherit}
+.walk-screen .walk-dock{position:static;inset:auto;z-index:auto;display:flex;flex-direction:column;gap:6px;padding:7px max(12px,calc((100% - 880px)/2)) max(10px,env(safe-area-inset-bottom));background:#fffefa;border-top:1px solid #dce4d9;pointer-events:auto;min-width:0;max-height:41dvh;overflow:auto;overscroll-behavior:contain}
+.walk-screen .walk-readout{width:100%;max-width:none;min-height:40px;box-sizing:border-box;box-shadow:none;border:0;border-radius:0;padding:0 2px;background:none;flex-wrap:nowrap}
+.walk-screen .walk-readout span:first-child{flex:1;max-width:none;font-size:12px;line-height:1.3}
+.walk-screen .walk-readout span:nth-child(2){text-align:right}
+.walk-screen .walk-readout button{min-height:40px;min-width:53px}
+.walk-screen .walk-control-row{display:grid;grid-template-columns:1fr auto;align-items:center;gap:12px;min-height:103px}
+.walk-screen.walk-fps .walk-control-row{grid-template-columns:minmax(0,1fr) auto minmax(110px,155px)}
+.walk-screen .walk-pad{justify-self:start;background:#edf2e9;border:1px solid #dce4d9;grid-template-columns:repeat(3,48px);grid-template-rows:repeat(2,48px);gap:4px;padding:4px}
+.walk-screen .walk-pad button{background:#fffefa;min-width:0;font-size:24px}
+.walk-screen .walk-look{display:flex;flex-direction:column;align-items:stretch;gap:5px}
+.walk-screen .walk-turn-controls{display:flex;justify-content:space-between;gap:5px}
+.walk-screen .walk-turn-controls button{flex:1;min-width:38px;min-height:44px}
+.walk-screen .walk-switch{font-size:12px;min-height:40px;padding-inline:7px;white-space:nowrap}
+.walk-minimap{width:100%;align-self:end;min-width:0;border:1px solid #d8e0d5;border-radius:8px;background:#f2f5ed;overflow:hidden}
+.walk-minimap-svg{display:block;width:100%;height:auto;max-height:117px}
+.walk-position-controls{display:flex;align-items:center;justify-content:space-between;min-height:68px;font-size:13px}
+.walk-settings-content{min-height:100px;padding:3px 0;overflow:auto}
+.walk-body-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) auto;gap:7px;align-items:end}
+.walk-body-grid label{display:flex;min-width:0;flex-direction:column;gap:4px;font-size:11px}
+.walk-body-grid input{width:100%;min-width:0;min-height:42px;border:1px solid #d3ded1;border-radius:7px;background:#f5f7f1;padding:5px;font-size:16px;color:#304c45}
+.walk-body-grid button,.walk-trail-tools button{min-height:40px;border:1px solid #d3ded1;border-radius:7px;padding:5px 8px;background:#edf2e9;color:#36584a;cursor:pointer;font-size:11px}
+.walk-body-grid button{background:#36584a;color:white;font-size:13px;font-weight:600}
+.walk-trail-tools{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;margin-top:7px}
+.walk-trail-tools label{display:flex;align-items:center;gap:3px;font-size:11px}
+.walk-trail-tools input{width:19px;height:19px}
+.walk-screen .toast{bottom:8px}
+.editor-right-actions{display:flex;align-items:center;gap:9px;flex:none}
+.person-drop{display:flex;align-items:center;justify-content:center;gap:4px;border:1px solid #cddbcc;border-radius:9px;background:#eaf1e7;color:#36584a;font-size:11px;font-weight:700;padding:2px 7px;min-height:39px;cursor:grab;touch-action:none;user-select:none}
+.person-drop svg{width:29px;height:33px;flex:none;pointer-events:none}
+.person-drop:active,.person-drop.person-held{cursor:grabbing;background:#d8e7d8}
+.person-drop.person-held .person-mascot{opacity:.25}
+.person-drag-ghost{position:fixed;z-index:1000;pointer-events:none;transform:translate(-50%,-82%);width:49px;height:57px;padding:4px;border-radius:15px;filter:drop-shadow(0 4px 5px #314d4360);background:#fffefaE8;border:2px solid #d5a07b}
+.person-drag-ghost.valid{border-color:#5c9874;background:#ecf6e9}
+.person-drag-ghost svg{width:100%;height:100%}
+.person-drag-ghost .mascot-left-arm,.person-drag-ghost .mascot-right-arm,.person-drag-ghost .mascot-left-leg,.person-drag-ghost .mascot-right-leg{transform-box:fill-box;transform-origin:50% 10%;animation:mascot-wiggle .19s ease-in-out infinite alternate}
+.person-drag-ghost .mascot-right-arm,.person-drag-ghost .mascot-left-leg{animation-direction:alternate-reverse}
+@keyframes mascot-wiggle{from{transform:rotate(-25deg)}to{transform:rotate(25deg)}}
+.person-drop-active{outline:2px dashed #a8bda5;outline-offset:-3px}
+.person-drop-active.person-drop-valid{outline:3px solid #5b9170;outline-offset:-3px}
+@media(prefers-reduced-motion:reduce){.person-drag-ghost .mascot-left-arm,.person-drag-ghost .mascot-right-arm,.person-drag-ghost .mascot-left-leg,.person-drag-ghost .mascot-right-leg{animation:none}}
+@media(max-width:720px){
+ .unified-editor .editor-toolbar .toolbar-right{flex:1;width:auto;min-width:0}
+ .editor-right-actions{gap:0}.person-drop{width:39px;min-width:39px;padding:0;min-height:40px}.person-drop span{display:none}
+ .walk-header{padding:5px 7px;gap:6px;min-height:51px}
+ .walk-heading{gap:3px}.walk-heading .person-mascot{width:26px;height:31px}.walk-heading strong{font-size:13px}.walk-heading small{font-size:8px}
+ .walk-view-tabs button{padding:4px 7px;min-height:36px;font-size:11px}.walk-close{min-width:39px;width:39px;min-height:41px}
+ .walk-scene{padding:4px 5px}
+ .walk-screen .walk-dock{padding:5px 7px max(8px,env(safe-area-inset-bottom));gap:4px}
+ .walk-screen .walk-readout span:first-child{font-size:11px}
+ .walk-screen .walk-control-row{gap:5px;min-height:99px}
+ .walk-screen.walk-fps .walk-control-row{grid-template-columns:auto auto minmax(0,1fr)}
+ .walk-screen .walk-pad{grid-template-columns:repeat(3,43px);grid-template-rows:repeat(2,43px);gap:3px}
+ .walk-screen .walk-look{gap:4px}.walk-screen .walk-turn-controls{gap:3px}.walk-screen .walk-turn-controls button{min-width:34px;min-height:42px;font-size:19px;padding:3px}
+ .walk-screen .walk-switch{font-size:10px;padding:4px}
+ .walk-minimap-svg{max-height:100px}
+}
+@media(max-width:350px){
+ .walk-header{gap:3px}.walk-heading .person-mascot{width:22px}.walk-heading small{font-size:7px}
+ .walk-screen .walk-pad{grid-template-columns:repeat(3,36px);grid-template-rows:repeat(2,40px);gap:2px}
+ .walk-screen .walk-turn-controls button{min-width:30px;min-height:38px}
+ .walk-screen.walk-fps .walk-control-row{gap:4px}
+ .person-drop{width:35px;min-width:35px}.person-drop svg{width:25px}
+}
+@media(max-height:500px) and (min-width:721px){
+ .walk-header{padding:3px 9px}.walk-header .person-mascot{height:30px;width:27px}
+ .walk-screen .walk-dock{max-height:43dvh;padding:4px 12px 5px;gap:2px}
+ .walk-screen .walk-readout{min-height:32px}.walk-screen .walk-readout button{min-height:31px}
+ .walk-screen .walk-control-row{min-height:74px}.walk-screen .walk-pad{grid-template-columns:repeat(3,35px);grid-template-rows:repeat(2,32px);gap:2px}
+ .walk-screen .walk-turn-controls button,.walk-screen .walk-switch{min-height:34px}.walk-minimap-svg{max-height:76px}
+}
+.walk-setting-note{display:block;font-size:10px;color:#6e7e73;margin-top:4px}
+.walk-header button{touch-action:manipulation}
