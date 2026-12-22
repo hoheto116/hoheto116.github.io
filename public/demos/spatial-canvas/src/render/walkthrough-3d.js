@@ -1,7 +1,7 @@
 // Dependency-free, small-room perspective preview. Near-plane clipping prevents
 // projection singularities; painter sorting is suitable for simple abstract boxes,
 // not a general-purpose occlusion/ray-tracing engine.
-import { occupiedComponents, signedArea } from '../domain/geometry.js';
+import { occupiedComponents, signedArea } from '../domain/geometry.js?v=616ff2b';
 
 const V=(x,y,z)=>({x,y,z});
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
@@ -64,7 +64,7 @@ export function roomWallFaces(plan,ceiling){
   }
   return faces;
 }
-export function perspectiveMarkup(plan,layout,person,colorFor,focal=455){
+export function perspectiveMarkup(plan,layout,person,colorFor,focal=455,actor=null){
   const ceiling=plan.ceilingMm||2300,faces=[];
   const vs=plan.vertices, orientation=Math.sign(signedArea(vs)),convex=vs.every((v,i)=>cross(v,vs[(i+1)%vs.length],vs[(i+2)%vs.length])*orientation>=-0.0001);
   const add=(points,fill,kind='wall')=>{const clip=clipNear(points.map(v=>cameraCoordinates(v,person)));if(clip.length<3)return;const ps=clip.map(p=>projectPerspective(p,focal));faces.push({depth:clip.reduce((n,p)=>n+p.z,0)/clip.length,fill,kind,points:ps.map(p=>p.x.toFixed(1)+','+p.y.toFixed(1)).join(' ')});};
@@ -74,16 +74,38 @@ export function perspectiveMarkup(plan,layout,person,colorFor,focal=455){
     const a=face[0],b=face[1],angle=Math.atan2(b.z-a.z,b.x-a.x);
     add(face,Math.abs(Math.cos(angle))>.65?'#e4dfd2':'#d6d9cd','wall');
   }
-  for(const slot of layout.slots||[])for(const component of occupiedComponents(slot)){
-    const {bottom,top}=componentBox(component),color=colorFor(slot.type,slot.appearance);
+  const drawBox=(component,color,kind='furniture')=>{
+    const {bottom,top}=componentBox(component);
     // Each box face is shown only from its outward side. This avoids a far face
     // being painted over the nearer face when polygons cross the near plane.
-    if(person.eyeMm>top[0].y)add(top,shade(color,1.14),'furniture');
-    if(person.eyeMm<bottom[0].y)add(bottom,shade(color,.7),'furniture');
+    if(person.eyeMm>top[0].y)add(top,shade(color,1.14),kind);
+    if(person.eyeMm<bottom[0].y)add(bottom,shade(color,.7),kind);
     for(let i=0;i<4;i++){
       const next=(i+1)%4,a=bottom[i],b=bottom[next];
       const outward=(b.z-a.z)*(person.xMm-a.x)-(b.x-a.x)*(person.zMm-a.z);
-      if(outward>0)add([a,b,top[next],top[i]],shade(color,i%2===0?.86:.72),'furniture');
+      if(outward>0)add([a,b,top[next],top[i]],shade(color,i%2===0?.86:.72),kind);
+    }
+  }
+  for(const slot of layout.slots||[])for(const component of occupiedComponents(slot))drawBox(component,colorFor(slot.type,slot.appearance));
+  if(actor){
+    const {body,avatar,pose}=actor,h=body.heightMm,w=body.widthMm,yaw=avatar.yaw,base=pose?.supportY||0;
+    const addPart=(x,z,y,width,depth,height,color)=>{
+      const p={xMm:avatar.xMm+x*Math.cos(yaw)+z*Math.sin(yaw),zMm:avatar.zMm-x*Math.sin(yaw)+z*Math.cos(yaw),yawMilliDeg:yaw*180000/Math.PI};
+      drawBox({slot:{pose:p},yMm:y,dimensions:{widthMm:width,depthMm:depth,heightMm:height}},color,'avatar');
+    };
+    if(pose&&pose.kind!=='sit'){
+      addPart(0,-h*.38,base+40,w*.48,h*.20,180,'#e9bc97');
+      addPart(0,-h*.06,base+25,w*.76,h*.45,200,'#50826e');
+      for(const side of [-1,1])addPart(side*w*.19,h*.31,base+20,w*.35,h*.30,145,'#344e49');
+    }else{
+      const sit=pose?.kind==='sit',hip=sit?base:h*.46,torso=h*.34,head=h*.14;
+      addPart(0,0,hip,w*.69,w*.45,torso,'#50826e');
+      addPart(0,0,hip+torso,w*.47,w*.43,head,'#e9bc97');
+      for(const side of [-1,1]){
+        addPart(side*w*.40,0,hip+h*.04,w*.19,w*.23,h*.29,'#47745f');
+        if(sit){addPart(side*w*.19,h*.16,base,w*.30,h*.32,h*.12,'#344e49');addPart(side*w*.19,h*.28,Math.max(0,base-h*.32),w*.29,w*.27,Math.min(base,h*.32),'#344e49');}
+        else addPart(side*w*.19,0,0,w*.31,w*.34,hip,'#344e49');
+      }
     }
   }
   // Floor and ceiling are planar surfaces; draw behind room-facing objects.
@@ -94,5 +116,5 @@ export function perspectiveMarkup(plan,layout,person,colorFor,focal=455){
   const layer=f=>f.kind==='floor'||f.kind==='ceiling'?0:convex&&f.kind==='wall'?1:2;
   const order=faces.sort((a,b)=>layer(a)-layer(b)||b.depth-a.depth);
   const art=order.map(f=>`<polygon class="walk-face walk-${f.kind}" points="${f.points}" fill="${f.fill}" stroke="${f.kind==='furniture'?'#ffffff66':f.kind==='wall'?'#bfc3b8':f.fill}" stroke-width="0.7"/>`).join('');
-  return `<svg class="room-canvas walkthrough-svg" viewBox="0 0 850 580" preserveAspectRatio="xMidYMid slice" role="img" aria-label="人物目線の簡易3Dウォークスルー"><rect width="850" height="580" fill="#b7c0bd"/>${art}<g stroke="#fff" opacity=".8"><path d="M417 290h16 M425 282v16"/></g></svg>`;
+  return `<svg class="room-canvas walkthrough-svg" viewBox="0 0 850 580" preserveAspectRatio="xMidYMid slice" data-camera="${actor?'tps':'fps'}" role="img" aria-label="${actor?'三人称':'人物目線'}の簡易3Dウォークスルー"><rect width="850" height="580" fill="#b7c0bd"/>${art}${actor?'':'<g stroke="#fff" opacity=".8"><path d="M417 290h16 M425 282v16"/></g>'}</svg>`;
 }

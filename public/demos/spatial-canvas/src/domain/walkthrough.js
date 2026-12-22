@@ -1,5 +1,5 @@
 // All persistent geometry uses integer mm. Camera and exploratory avatar state are transient.
-import { occupiedComponents, pointInPolygon } from './geometry.js';
+import { occupiedComponents, pointInPolygon, floorCovering, openFurniture, seatHeight } from './geometry.js?v=616ff2b';
 
 export const DEFAULT_BODY = Object.freeze({ widthMm: 500, heightMm: 1700, eyeMm: 1550 });
 export const DEFAULT_ORBIT = Object.freeze({ yaw: Math.PI / 4, pitch: Math.PI / 6 });
@@ -30,6 +30,8 @@ export function bodyConfig(value={}) {
 export function walkWorld(plan, layout) {
   const obstacles=[]; let assumed=!Number.isFinite(plan?.ceilingMm);
   for(const slot of layout?.slots||[]){
+    if(floorCovering(slot))continue;
+    if(openFurniture(slot))assumed=true;
     for(const component of occupiedComponents(slot)){
       const d=component.dimensions||{},pose=component.slot.pose;
       if(![d.widthMm,d.depthMm,d.heightMm].every(n=>Number.isFinite(n)&&n>0))assumed=true;
@@ -101,4 +103,66 @@ export function joystickVector(dx,dy,radius,deadZone=.12){
 export function walkKeyVector(keys){
   const has=(...names)=>names.some(name=>keys.has(name))?1:0;
   return {forward:has('KeyW','ArrowUp')-has('KeyS','ArrowDown'),right:has('KeyD','ArrowRight')-has('KeyA','ArrowLeft')};
+}
+
+// The heading reference stays fixed for one deflection: holding down
+// turns around once instead of continuously rotating or walking backwards.
+export function steerStep(yaw,anchor,input,seconds){
+  const magnitude=Math.min(1,Math.hypot(input.forward,input.right));
+  if(!magnitude)return {yaw,forward:0};
+  const target=anchor+Math.atan2(input.right,input.forward);
+  const delta=Math.atan2(Math.sin(target-yaw),Math.cos(target-yaw));
+  const maxTurn=12*seconds;
+  return Math.abs(delta)<=maxTurn?{yaw:yaw+delta,forward:magnitude}:{yaw:yaw+Math.sign(delta)*maxTurn,forward:0};
+}
+const distance=(a,b)=>Math.hypot(a.xMm-b.xMm,a.zMm-b.zMm);
+const offset=(slot,x,z)=>{const a=(slot.pose.yawMilliDeg||0)*Math.PI/180000;return {xMm:Math.round(slot.pose.xMm+x*Math.cos(a)+z*Math.sin(a)),zMm:Math.round(slot.pose.zMm-x*Math.sin(a)+z*Math.cos(a))};};
+// Pose is a transient preview, not a physical climbing or transfer model.
+// Furniture action needs a reachable standing approach and sufficient support.
+export function poseOption(world,layout,body,avatar){
+  if(!clearance(world,body,avatar).ok)return null;
+  const options=[];
+  for(const slot of layout.slots||[]){
+    const d=slot.dimensions||{};
+    if(!['chair','bed'].includes(slot.type)||![d.widthMm,d.depthMm,d.heightMm].every(n=>Number.isFinite(n)&&n>0)||slot.pose.yMm!==0)continue;
+    const chair=slot.type==='chair',a=(slot.pose.yawMilliDeg||0)*Math.PI/180000;
+    if(chair&&(!openFurniture(slot)||d.widthMm<body.widthMm*.7||d.depthMm<body.widthMm*.65))continue;
+    if(!chair&&(Math.max(d.widthMm,d.depthMm)<body.heightMm||Math.min(d.widthMm,d.depthMm)<body.widthMm||d.heightMm>900))continue;
+    const approaches=chair?[[0,d.depthMm/2+body.widthMm/2+30],[d.widthMm/2+body.widthMm/2+30,0],[-d.widthMm/2-body.widthMm/2-30,0]]:[[d.widthMm/2+body.widthMm/2+30,0],[-d.widthMm/2-body.widthMm/2-30,0],[0,d.depthMm/2+body.widthMm/2+30],[0,-d.depthMm/2-body.widthMm/2-30]];
+    for(const [x,z] of approaches){
+      const approach=offset(slot,x,z),dist=distance(avatar,approach);
+      if(dist>650||!clearance(world,body,approach).ok)continue;
+      const path=walkStep(world,body,avatar,approach.xMm-avatar.xMm,approach.zMm-avatar.zMm);
+      if(path.blocked)continue;
+      const supportY=chair?seatHeight(slot):d.heightMm, eyeMm=supportY+(chair?Math.round(body.eyeMm*.60):150),heightMm=chair?eyeMm+100:supportY+250;
+      if(Number.isFinite(world.ceilingMm)&&heightMm>world.ceilingMm)continue;
+      const other={...world,obstacles:world.obstacles.filter(b=>b.id!==slot.id)};
+      // Body clearance at and along support (conservative vertical check).
+      const yaw=chair?a:(d.depthMm>=d.widthMm?a:a+Math.PI/2),center=offset(slot,0,0);
+      const extent=chair?0:Math.max(0,(body.heightMm-body.widthMm)/2);
+      const probe={widthMm:body.widthMm,heightMm};
+      if(chair?!clearance(other,probe,center).ok:!clearance(other,probe,center).ok||[-1,1].some(sign=>walkStep(other,probe,center,Math.sin(yaw)*extent*sign,Math.cos(yaw)*extent*sign).blocked))continue;
+      options.push({kind:chair?'sit':'bed',label:chair?'座る':'ベッドで寝る',slotId:slot.id,center,approach,eyeMm,supportY,yaw,pitch:chair?-.12:.90,dist});
+    }
+  }
+  if(options.length)return options.sort((a,b)=>a.dist-b.dist)[0];
+  const short={widthMm:body.widthMm,heightMm:300},extent=Math.max(0,(body.heightMm-body.widthMm)/2);
+  if(clearance(world,short,avatar).ok&&[-1,1].every(sign=>!walkStep(world,short,avatar,Math.sin(avatar.yaw)*extent*sign,Math.cos(avatar.yaw)*extent*sign).blocked))
+    return {kind:'floor',label:'床に寝転ぶ',center:{xMm:avatar.xMm,zMm:avatar.zMm},approach:{xMm:avatar.xMm,zMm:avatar.zMm},eyeMm:150,supportY:0,yaw:avatar.yaw,pitch:1.12};
+  return null;
+}
+// Camera boom stays inside walkable space. Near a wall use a shorter, raised
+// offset; if there is no room for the boom, fall back to the eye camera.
+export function thirdPersonCamera(world,body,avatar,pose=null){
+  const height=pose?pose.eyeMm:body.eyeMm, ceiling=world.ceilingMm||2300;
+  const yaw=avatar.yaw,eye=Math.min(ceiling-80,height+500);
+  const probe={widthMm:140,heightMm:eye};
+  const center=pose?pose.approach:avatar;
+  for(const length of [1550,1250,950,680,480]){
+    const target={xMm:Math.round(center.xMm-Math.sin(yaw)*length),zMm:Math.round(center.zMm-Math.cos(yaw)*length)};
+    if(!clearance(world,probe,target).ok||walkStep(world,probe,center,target.xMm-center.xMm,target.zMm-center.zMm).blocked)continue;
+    const dx=avatar.xMm-target.xMm,dz=avatar.zMm-target.zMm;
+    return {...target,eyeMm:eye,yaw:Math.atan2(dx,dz),pitch:Math.atan2(Math.max(250,height*.66)-eye,Math.hypot(dx,dz)),thirdPerson:true};
+  }
+  return {...avatar,eyeMm:height,thirdPerson:false};
 }

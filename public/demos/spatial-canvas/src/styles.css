@@ -451,3 +451,23 @@ body.walk-mode-active>.demo-banner{display:none}
   .walk-screen.walk-fps .walk-control-row{min-height:83px}
   .walk-screen.walk-fps .walk-look-hint{font-size:10px}
 }
+
+/* T21–T23: actions and camera controls alongside the thumb pad, not over the view. */
+.walk-screen .walk-action{background:#36584a;color:#fffefa;border-color:#36584a;font-size:13px;min-height:42px;padding:6px 8px}
+.walk-screen .walk-action:disabled{opacity:.5;cursor:not-allowed}
+.walk-screen #walk-perspective{font-size:12px;min-height:40px;white-space:nowrap}
+.walk-screen #walk-perspective[aria-pressed=true]{background:#e0ebdc;border-color:#779a80}
+.pose-active .walk-joystick,.pose-active .walk-pad{opacity:.45;cursor:default}
+.chair-slide-tools{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}
+.chair-slide-tools small{flex-basis:100%;font-size:11px;color:#657c70;line-height:1.4}
+.furniture.floor-covering rect{fill-opacity:.65;stroke-dasharray:4 3}
+@media(max-width:720px){
+ .walk-screen.walk-fps .walk-control-row{grid-template-columns:auto minmax(100px,1fr) minmax(64px,112px);gap:6px}
+ .walk-screen #walk-perspective,.walk-screen .walk-action{font-size:11px;min-height:44px;padding:4px 5px}
+ .walk-screen .walk-look-hint{max-width:none}
+}
+@media(max-height:500px) and (orientation:landscape){
+ .walk-screen .walk-look{display:grid;grid-template-columns:1fr 1fr;gap:4px}
+ .walk-screen .walk-look-hint{grid-column:1/-1}
+ .walk-screen .walk-action,.walk-screen #walk-perspective{min-height:36px}
+}

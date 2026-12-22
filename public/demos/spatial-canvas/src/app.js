@@ -1,6 +1,6 @@
-import { normalizeFloorPlan, occupiedComponents, validateFloorPlan, validateLayout } from './domain/geometry.js';
-import { bodyConfig, clearance, DEFAULT_BODY, DEFAULT_ORBIT, findWalkStart, invertOrbitFloor, normalizeCamera, projectOrbit, walkStep, walkVector, walkWorld, joystickVector, walkKeyVector } from './domain/walkthrough.js?v=b20a0ec';
-import { componentBox, perspectiveMarkup, roomWallFaces } from './render/walkthrough-3d.js';
+import { normalizeFloorPlan, occupiedComponents, validateFloorPlan, validateLayout, chairSlide, floorCovering } from './domain/geometry.js?v=616ff2b';
+import { bodyConfig, clearance, DEFAULT_BODY, DEFAULT_ORBIT, findWalkStart, invertOrbitFloor, normalizeCamera, projectOrbit, walkStep, walkVector, walkWorld, joystickVector, walkKeyVector, steerStep, poseOption, thirdPersonCamera } from './domain/walkthrough.js?v=616ff2b';
+import { componentBox, perspectiveMarkup, roomWallFaces } from './render/walkthrough-3d.js?v=616ff2b';
 import { walkMinimap } from './render/walk-minimap.js';
 import { prepareRevisionedWorkspace } from './domain/revisions.js';
 import { applyProductDimensions } from './domain/product-dimensions.js';
@@ -18,6 +18,7 @@ const catalog = [
   { type: 'bed', label: 'ベッド', widthMm: 1400, depthMm: 2000, heightMm: 500, color: '#8c9e99', material: 'fabric' },
   { type: 'bookshelf', label: '本棚', widthMm: 800, depthMm: 350, heightMm: 1800, color: '#a87954', material: 'wood' },
   { type: 'cabinet', label: 'キャビネット', widthMm: 900, depthMm: 450, heightMm: 1100, color: '#ad8a6b', material: 'wood' },
+  { type: 'rug', label: 'ラグ・マット', widthMm: 1600, depthMm: 1200, heightMm: 12, color: '#b7a384', material: 'fabric' },
   { type: 'loftBed', label: 'ロフトベッド', widthMm: 2100, depthMm: 1000, heightMm: 2000, color: '#a87954', material: 'wood' },
 ];
 
@@ -49,6 +50,7 @@ let canvasPan = { x: 0, y: 0 };
 let orbit = {...DEFAULT_ORBIT};
 let focusView = false;
 let avatar = null, walkTrail = [], walkPlacing = false, walkBlocked = null;
+let walkPose=null, walkPerspective='fps', stickAnchor=null;
 let walkBody = {...DEFAULT_BODY}, trailVisible = true;
 let walkTimer = null;
 const FPS_KEYS=new Set(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight']);
@@ -104,6 +106,7 @@ function effectiveLayout(layout = currentLayout(), mySet = currentMySet()) {
   for (const slot of result.slots) {
     const choice = choiceFor(mySet, slot.id), product = choice?.selectedProductRevisionId && productByRevision(choice.selectedProductRevisionId);
     if (!product) continue;
+    slot.dimensionSource='product';
     for (const key of ['widthMm', 'depthMm', 'heightMm']) slot.dimensions[key] = product.body.dimensions[key];
   }
   return result;
@@ -272,7 +275,9 @@ function roomSvgMarkup() {
     // Very wide, short displays slice the nominal SVG vertically. A wider
     // camera on landscape phones preserves enough floor/furniture to orient.
     const focal=matchMedia('(max-height: 500px) and (orientation: landscape)').matches?150:matchMedia('(max-width: 600px) and (orientation: portrait)').matches?280:455;
-    return perspectiveMarkup(plan.body,layout.body,{...avatar,...walkBody},colorFor,focal);
+    const eye={...avatar,...walkBody,eyeMm:walkPose?.eyeMm??walkBody.eyeMm};
+    const camera=walkPerspective==='tps'?thirdPersonCamera(currentWalkWorld(),walkBody,avatar,walkPose):eye;
+    return perspectiveMarkup(plan.body,layout.body,camera,colorFor,camera.thirdPerson?Math.min(focal,340):focal,camera.thirdPerson?{avatar:walkPose?{...avatar,yaw:walkPose.yaw}:avatar,body:walkBody,pose:walkPose}:null);
   }
   if (view === '3d') return room3dSvg(plan, layout);
   const polygon = vertices.map((p) => { const q = pos(p.xMm, p.zMm); return `${q.x},${q.y}`; }).join(' ');
@@ -283,11 +288,11 @@ function roomSvgMarkup() {
     const q = pos(p.xMm, p.zMm), next = pos(vertices[(i + 1) % vertices.length].xMm, vertices[(i + 1) % vertices.length].zMm);
     return `<line x1="${q.x}" y1="${q.y}" x2="${next.x}" y2="${next.y}" class="wall"/>`;
   }).join('');
-  const furniture = layout.body.slots.map((slot) => {
+  const furniture = [...layout.body.slots].sort((a,b)=>Number(floorCovering(b))-Number(floorCovering(a))).map((slot) => {
     const p = pos(slot.pose.xMm, slot.pose.zMm), d = slot.dimensions || {};
     const width = Math.max((d.widthMm || 500) * scale, 16), depth = Math.max((d.depthMm || 500) * scale, 14);
     const color = colorFor(slot.type, slot.appearance), selected = slot.id === state.selection.slotId;
-    return `<g class="furniture ${selected ? 'selected' : ''}" data-slot="${escapeHtml(slot.id)}" tabindex="0" role="button" aria-label="${escapeHtml(prettyType(slot.type))}を選択" transform="translate(${p.x} ${p.y}) rotate(${-((slot.pose.yawMilliDeg || 0) / 1000)})" data-x="${slot.pose.xMm}" data-z="${slot.pose.zMm}"><rect x="${-width / 2}" y="${-depth / 2}" width="${width}" height="${depth}" rx="4" fill="${color}"/>${simplifiedMode?'':`<text x="0" y="4">${escapeHtml(prettyType(slot.type))}</text>`}</g>`;
+    return `<g class="furniture ${floorCovering(slot)?'floor-covering':''} ${selected ? 'selected' : ''}" data-slot="${escapeHtml(slot.id)}" tabindex="0" role="button" aria-label="${escapeHtml(prettyType(slot.type))}を選択" transform="translate(${p.x} ${p.y}) rotate(${-((slot.pose.yawMilliDeg || 0) / 1000)})" data-x="${slot.pose.xMm}" data-z="${slot.pose.zMm}"><rect x="${-width / 2}" y="${-depth / 2}" width="${width}" height="${depth}" rx="4" fill="${color}"/>${simplifiedMode?'':`<text x="0" y="4">${escapeHtml(prettyType(slot.type))}</text>`}</g>`;
   }).join('');
   const openings = (plan.body.openings || []).map((opening) => {
     const wall = plan.body.walls.find((item) => item.id === opening.wallId);
@@ -331,8 +336,8 @@ function room3dSvg(plan, layout) {
       if(normalX*Math.sin(orbit.yaw)+normalZ*Math.cos(orbit.yaw)>0)sides.push({i,face:[bottom[i],bottom[j],top[j],top[i]]});
     }
     sides.sort((a,b)=>avg(a.face)-avg(b.face));
-    const label=!simplifiedMode&&(component.id===slot.id||component.id===slot.id+':deck');
-    return {depth:avg(bottom),markup:`<g class="box-3d furniture${selected}" data-slot="${id}" data-x="${slot.pose.xMm}" data-z="${slot.pose.zMm}" tabindex="0" role="button" aria-label="${escapeHtml(prettyType(slot.type))}を選択">${sides.map(x=>poly(x.face,x.i%2?'box-side-alt':'box-side',`fill="${color}"`)).join('')}${poly(top,'box-top',`fill="${color}"`)}${label?`<text x="${top.reduce((n,q)=>n+q.x,0)/4}" y="${top.reduce((n,q)=>n+q.y,0)/4}" class="box-label">${escapeHtml(prettyType(slot.type))}</text>`:''}</g>`};
+    const label=!simplifiedMode&&(component.id===slot.id||component.id===slot.id+':deck'||component.id===slot.id+':surface');
+    return {depth:avg(bottom),markup:`<g class="box-3d furniture${floorCovering(slot)?' floor-covering':''}${selected}" data-slot="${id}" data-x="${slot.pose.xMm}" data-z="${slot.pose.zMm}" tabindex="0" role="button" aria-label="${escapeHtml(prettyType(slot.type))}を選択">${sides.map(x=>poly(x.face,x.i%2?'box-side-alt':'box-side',`fill="${color}"`)).join('')}${poly(top,'box-top',`fill="${color}"`)}${label?`<text x="${top.reduce((n,q)=>n+q.x,0)/4}" y="${top.reduce((n,q)=>n+q.y,0)/4}" class="box-label">${escapeHtml(prettyType(slot.type))}</text>`:''}</g>`};
   }).sort((a,b)=>a.depth-b.depth).map(x=>x.markup).join('');
   const person=avatarForLayout();
   const walkMark=person&&canvasMode==='walk'?avatarSvg((x,z)=>p(x,0,z),scale,true):'';
@@ -351,7 +356,7 @@ function inspectorMarkup(forcePlan = false) {
   const slot = selectedSlot(), plan = currentPlan(), layout = currentLayout();
   if (slot && !forcePlan) {
     const d = slot.dimensions || {};
-    return `<section class="inspector-section"><div class="section-heading"><div><span class="eyebrow">家具スロット</span><h2>${escapeHtml(prettyType(slot.type))}</h2></div><button class="icon-button" id="delete-slot" aria-label="家具を削除" title="家具を削除">⌫</button></div><form id="slot-form" class="form-stack"><label>配置名<input name="layoutName" value="${escapeHtml(layout.body.name)}" maxlength="80"></label><div class="field-grid"><label>幅 <span>mm</span><input name="widthMm" type="number" min="1" step="1" value="${d.widthMm ?? ''}" required></label><label>奥行き <span>mm</span><input name="depthMm" type="number" min="1" step="1" value="${d.depthMm ?? ''}" required></label><label>高さ <span>mm</span><input name="heightMm" type="number" min="1" step="1" value="${d.heightMm ?? ''}" required></label><label>回転 <span>度</span><input name="yawDeg" type="number" step="1" value="${(slot.pose.yawMilliDeg || 0) / 1000}"></label><label>X位置 <span>mm</span><input name="xMm" type="number" step="1" value="${slot.pose.xMm}"></label><label>Z位置 <span>mm</span><input name="zMm" type="number" step="1" value="${slot.pose.zMm}"></label></div><label class="color-row">色<input name="color" type="color" value="${colorFor(slot.type,slot.appearance)}"></label><label>素材<select name="material"><option value="wood" ${slot.appearance.material==='wood'?'selected':''}>木材</option><option value="fabric" ${slot.appearance.material==='fabric'?'selected':''}>布</option><option value="metal" ${slot.appearance.material==='metal'?'selected':''}>金属</option><option value="other" ${slot.appearance.material==='other'?'selected':''}>その他</option></select></label><button class="button button-dark button-full" type="submit">変更を適用</button></form><div class="micro-hint">キャンバスでドラッグ、選択後に矢印キーで移動 · Rキーで15°回転</div></section>`;
+    return `<section class="inspector-section"><div class="section-heading"><div><span class="eyebrow">家具スロット</span><h2>${escapeHtml(prettyType(slot.type))}</h2></div><button class="icon-button" id="delete-slot" aria-label="家具を削除" title="家具を削除">⌫</button></div><form id="slot-form" class="form-stack"><label>配置名<input name="layoutName" value="${escapeHtml(layout.body.name)}" maxlength="80"></label><div class="field-grid"><label>幅 <span>mm</span><input name="widthMm" type="number" min="1" step="1" value="${d.widthMm ?? ''}" required></label><label>奥行き <span>mm</span><input name="depthMm" type="number" min="1" step="1" value="${d.depthMm ?? ''}" required></label><label>高さ <span>mm</span><input name="heightMm" type="number" min="1" step="1" value="${d.heightMm ?? ''}" required></label><label>回転 <span>度</span><input name="yawDeg" type="number" step="1" value="${(slot.pose.yawMilliDeg || 0) / 1000}"></label><label>X位置 <span>mm</span><input name="xMm" type="number" step="1" value="${slot.pose.xMm}"></label><label>Z位置 <span>mm</span><input name="zMm" type="number" step="1" value="${slot.pose.zMm}"></label></div><label class="color-row">色<input name="color" type="color" value="${colorFor(slot.type,slot.appearance)}"></label><label>素材<select name="material"><option value="wood" ${slot.appearance.material==='wood'?'selected':''}>木材</option><option value="fabric" ${slot.appearance.material==='fabric'?'selected':''}>布</option><option value="metal" ${slot.appearance.material==='metal'?'selected':''}>金属</option><option value="other" ${slot.appearance.material==='other'?'selected':''}>その他</option></select></label><button class="button button-dark button-full" type="submit">変更を適用</button></form>${slot.type==='chair'?'<div class="chair-slide-tools"><button class="button button-light" id="chair-tuck">机の下にしまう</button><button class="button button-light" id="chair-pull">椅子を引き出す</button><small>机の手前に向きを合わせ、脚・天板と移動経路に余裕がある場合に操作できます。抽象家具モデルのみ。</small></div>':''}<div class="micro-hint">キャンバスでドラッグ、選択後に矢印キーで移動 · Rキーで15°回転</div></section>`;
   }
   const vertexRows = plan.body.vertices.map((p,i) => `<div class="vertex-row"><span>点${i+1}</span><input aria-label="点${i+1} X mm" name="vx${i}" type="number" step="1" value="${p.xMm}"><input aria-label="点${i+1} Z mm" name="vz${i}" type="number" step="1" value="${p.zMm}"></div>`).join('');
   const older = olderLayoutsForPlan(plan);
@@ -419,7 +424,7 @@ function commercePanelMarkup() {
 }
 
 function iconFor(type) {
-  const icons = { desk: '▱', chair: '▤', sofa: '▰', bed: '▰', bookshelf: '▥', cabinet: '▤', loftBed: '⌂' };
+  const icons = { rug:'▧', desk: '▱', chair: '▤', sofa: '▰', bed: '▰', bookshelf: '▥', cabinet: '▤', loftBed: '⌂' };
   return icons[type] || '▭';
 }
 
@@ -497,7 +502,7 @@ function avatarSvg(pos,scale,orbital=false){
 }
 function ensureAvatar(){
   const world=currentWalkWorld(), existing=avatarForLayout();
-  if(existing&&clearance(world,walkBody,existing).ok)return true;
+  if(existing&&(walkPose||clearance(world,walkBody,existing).ok))return true;
   const start=findWalkStart(world,walkBody);
   if(!start){announce('この体格で人物を置ける場所を見つけられません。体格や配置を見直してください。',true);return false;}
   const look=world.obstacles.filter(b=>b.yMm<walkBody.heightMm).sort((a,b)=>Math.hypot(a.xMm-start.xMm,a.zMm-start.zMm)-Math.hypot(b.xMm-start.xMm,b.zMm-start.zMm))[0];
@@ -507,14 +512,17 @@ function ensureAvatar(){
 function setAvatarAt(start,yaw=null){
   const world=currentWalkWorld(),nearest=world.obstacles.filter(b=>b.yMm<walkBody.heightMm).sort((a,b)=>Math.hypot(a.xMm-start.xMm,a.zMm-start.zMm)-Math.hypot(b.xMm-start.xMm,b.zMm-start.zMm))[0];
   if(yaw===null)yaw=nearest?Math.atan2(nearest.xMm-start.xMm,nearest.zMm-start.zMm):0;
-  avatar={...start,yaw,pitch:-.15,layoutId:currentLayout()?.documentId,planId:currentPlan()?.documentId};walkTrail=[{...start}];walkBlocked=null;
+  walkPose=null;avatar={...start,yaw,pitch:-.15,layoutId:currentLayout()?.documentId,planId:currentPlan()?.documentId};walkTrail=[{...start}];walkBlocked=null;
 }
 function startWalk(mode,place=false){
+  if(canvasMode==='walk'&&!place&&!walkPlacing&&!walkSettingsOpen&&view===mode)return;
   if(!ensureAvatar())return;
-  if(canvasMode!=='walk')walkReturn={view,canvasMode,focusView,canvasZoom,canvasPan:{...canvasPan}};
+  if(place&&walkPose&&!standUp())return;
+  if(canvasMode!=='walk'){walkPerspective='fps';walkReturn={view,canvasMode,focusView,canvasZoom,canvasPan:{...canvasPan}};}
   stopWalkHold();activePanel=null;placementType=null;canvasMode='walk';walkPlacing=place;walkSettingsOpen=false;view=mode==='walk'?'walk':'2d';canvasZoom=1;canvasPan={x:0,y:0};render();
 }
 function endWalk(){
+  if(walkPose)standUp();
   stopWalkHold();walkPlacing=false;walkSettingsOpen=false;walkBlocked=null;activePanel=null;
   const previous=walkReturn;walkReturn=null;
   view=previous?.view==='3d'?'3d':'2d';canvasMode=previous?.canvasMode==='walk'?'select':previous?.canvasMode||'select';focusView=!!previous?.focusView;canvasZoom=previous?.canvasZoom||1;canvasPan=previous?.canvasPan||{x:0,y:0};render();
@@ -523,27 +531,33 @@ function endWalk(){
 function walkStatus(){
   const a=avatarForLayout(),world=currentWalkWorld();
   if(!a)return '人物を配置してください';
+  if(walkPose)return walkPose.kind==='sit'?'着席中 · 立つと移動できます':'寝転び中 · 立つと移動できます';
   const result=clearance(world,walkBody,a);
-  return walkPlacing?'床面をタップ／クリックして開始位置を選択':walkBlocked?`停止 · ${walkBlocked}に接触`:!result.ok?`配置を確認 · ${result.reason}`: `人物位置 · 周囲の余裕 約 ${Math.max(0,result.clearanceMm-walkBody.widthMm/2)} mm${world.assumed?'（寸法不明あり）':''}`;
+  return walkPlacing?'床面をタップ／クリックして開始位置を選択':walkBlocked?`停止 · ${walkBlocked}に接触`:!result.ok?`配置を確認 · ${result.reason}`: `人物位置 · 周囲の余裕 約 ${Math.max(0,result.clearanceMm-walkBody.widthMm/2)} mm${world.assumed?'（想定形状・寸法を含む）':''}`;
 }
 function refreshScene(){
   const scene=root.querySelector('.room-canvas');
   if(scene)scene.outerHTML=roomSvgMarkup();
   applyCanvasViewport();
-  const status=root.querySelector('#walk-status');if(status)status.textContent=walkStatus();
+  const status=root.querySelector('#walk-status');if(status)status.textContent=walkStatus()+(walkPerspective==='tps'&&view==='walk'&&root.querySelector('.walkthrough-svg')?.dataset.camera==='fps'?' · 近接時FPS':'');
   const hud=root.querySelector('.walk-hud'),a=avatarForLayout();if(hud&&a){hud.dataset.walkX=a.xMm;hud.dataset.walkZ=a.zMm;hud.dataset.walkYaw=a.yaw;hud.dataset.walkPitch=a.pitch;}
+  const action=root.querySelector('#walk-action');if(action){
+    const option=walkPose?null:poseOption(currentWalkWorld(),effectiveLayout(),walkBody,a);
+    action.textContent=walkPose?'立つ':option?.label||'アクションなし';
+    action.disabled=!walkPose&&!option;
+  }
   const compass=root.querySelector('#walk-bearing');if(compass&&avatarForLayout())compass.textContent=Math.round(((avatar.yaw*180/Math.PI)%360+360)%360)+'°';
   const mini=root.querySelector('.walk-minimap');if(mini&&a)mini.innerHTML=walkMinimap(currentWalkWorld(),a,trailVisible?walkTrail:[]);
 }
 function stepPerson(direction){
-  if(canvasMode!=='walk'||walkPlacing||walkSettingsOpen||!avatarForLayout())return;
+  if(canvasMode!=='walk'||walkPlacing||walkSettingsOpen||walkPose||!avatarForLayout())return;
   const a=avatar;let forward=0,right=0;
   if(direction==='forward')forward=1;if(direction==='back')forward=-1;if(direction==='left')right=-1;if(direction==='right')right=1;
   if(direction==='turn-left'||direction==='turn-right'){a.yaw+=(direction==='turn-left'?-1:1)*Math.PI/12;walkBlocked=null;refreshScene();return;}
   movePerson(forward,right,120);
 }
 function movePerson(forward,right,step=120){
-  if(canvasMode!=='walk'||walkPlacing||walkSettingsOpen||!avatarForLayout()||(!forward&&!right))return;
+  if(canvasMode!=='walk'||walkPlacing||walkSettingsOpen||walkPose||!avatarForLayout()||(!forward&&!right))return;
   const a=avatar,world=currentWalkWorld();
   const v=walkVector(forward,right,view==='walk'?a.yaw:0,step);
   if(view!=='walk')a.yaw=Math.atan2(v.xMm,v.zMm);
@@ -556,7 +570,7 @@ function movePerson(forward,right,step=120){
 function placeWalker(event,svg){
   const target=localCoordinates(event,svg),result=clearance(currentWalkWorld(),walkBody,target);
   if(!result.ok){walkBlocked=result.reason;announce('この位置には人物を置けません。',true);return;}
-  setAvatarAt(target);walkPlacing=false;walkBlocked=null;render();
+  setAvatarAt(target);walkPlacing=false;walkBlocked=null;startWalk('walk');
 }
 function stopButtonHold(){if(walkTimer){clearInterval(walkTimer);walkTimer=null;}}
 function fpsReady(){return canvasMode==='walk'&&view==='walk'&&!walkPlacing&&!walkSettingsOpen&&!!avatarForLayout();}
@@ -567,34 +581,44 @@ function fpsInput(){
 function stopFpsTimer(){if(fpsTimer!==null){clearInterval(fpsTimer);fpsTimer=null;}}
 function fpsTick(){
   const now=performance.now(),elapsed=Math.min(80,Math.max(0,now-fpsLast));fpsLast=now;
-  if(!fpsReady()){stopWalkHold();return;}
+  if(!fpsReady()||walkPose){stopWalkHold();return;}
   const {forward,right}=fpsInput();
   if(!forward&&!right){stopFpsTimer();return;}
-  movePerson(forward,right,FPS_SPEED*elapsed/1000);
+  applyFpsInput(forward,right,elapsed);
+}
+function applyFpsInput(forward,right,elapsed){
+  if(stickAnchor!==null&&Math.hypot(fpsStick.forward,fpsStick.right)>0){
+    const next=steerStep(avatar.yaw,stickAnchor,fpsStick,elapsed/1000);
+    avatar.yaw=next.yaw;
+    if(next.forward)movePerson(next.forward,0,FPS_SPEED*elapsed/1000);
+    else refreshScene();
+  }else movePerson(forward,right,FPS_SPEED*elapsed/1000);
 }
 function updateFpsMotion(immediate=false){
   const {forward,right}=fpsInput();
-  if(!fpsReady()||(!forward&&!right)){stopFpsTimer();return;}
-  if(immediate)movePerson(forward,right,FPS_SPEED*FPS_TICK/1000);
+  if(!fpsReady()||walkPose||(!forward&&!right)){stopFpsTimer();return;}
+  if(immediate)applyFpsInput(forward,right,FPS_TICK);
   if(fpsTimer===null){fpsLast=performance.now();fpsTimer=setInterval(fpsTick,FPS_TICK);}
 }
 function stopWalkHold(){
   stopButtonHold();fpsKeys.clear();stopFpsTimer();
-  cancelFpsStick?.();fpsStick={forward:0,right:0};
+  cancelFpsStick?.();fpsStick={forward:0,right:0};stickAnchor=null;
 }
 function releaseMouseLook(){
   if(document.pointerLockElement===lockedLook&&lockedLook)document.exitPointerLock?.();
 }
 function lookBy(dx,dy){
   if(!fpsReady()||!Number.isFinite(dx)||!Number.isFinite(dy))return;
-  avatar.yaw+=dx*.008;avatar.pitch=Math.max(-Math.PI/4,Math.min(Math.PI/4,avatar.pitch-dy*.006));refreshScene();
+  avatar.yaw+=dx*.008;if(stickAnchor!==null)stickAnchor+=dx*.008;
+  const limit=walkPose&&walkPose.kind!=='sit'?Math.PI*.48:Math.PI/4;
+  avatar.pitch=Math.max(-limit,Math.min(limit,avatar.pitch-dy*.006));refreshScene();
 }
 function bindFpsControls(){
   const stick=root.querySelector('#walk-joystick'), knob=stick?.querySelector('.joystick-knob');
   if(stick&&knob){
     let pointer=null;
     const reset=()=>{
-      const id=pointer;pointer=null;fpsStick={forward:0,right:0};
+      const id=pointer;pointer=null;fpsStick={forward:0,right:0};stickAnchor=null;
       knob.style.transform='translate(-50%,-50%)';stick.classList.remove('joystick-active');
       if(id!==null&&stick.hasPointerCapture(id))stick.releasePointerCapture(id);
       updateFpsMotion();
@@ -606,10 +630,12 @@ function bindFpsControls(){
       const previous=fpsStick;fpsStick=joystickVector(dx,dy,radius);
       knob.style.transform='translate(-50%,-50%) translate('+dx*scale+'px,'+dy*scale+'px)';
       const first=!previous.forward&&!previous.right;
+      if(first&&(fpsStick.forward||fpsStick.right))stickAnchor=avatar.yaw;
+      if(!fpsStick.forward&&!fpsStick.right)stickAnchor=null;
       updateFpsMotion(first);
     };
     stick.addEventListener('pointerdown',e=>{
-      if(pointer!==null||e.button!==0||!fpsReady())return;
+      if(pointer!==null||e.button!==0||!fpsReady()||walkPose)return;
       e.preventDefault();pointer=e.pointerId;stick.setPointerCapture(pointer);stick.classList.add('joystick-active');update(e);
     });
     stick.addEventListener('pointermove',e=>{if(e.pointerId===pointer){e.preventDefault();update(e);}});
@@ -635,12 +661,32 @@ function syncMouseLook(){
   stage?.classList.toggle('mouse-look-active',active);
 }
 
+function standUp(){
+  if(!walkPose)return true;
+  const at=walkPose.approach;
+  if(!clearance(currentWalkWorld(),walkBody,at).ok){announce('立つ場所に余裕がありません。開始位置を指定してください。',true);return false;}
+  Object.assign(avatar,at,{pitch:-.15});walkPose=null;walkBlocked=null;return true;
+}
+function toggleWalkAction(){
+  if(walkPose){if(standUp())render();return;}
+  const option=poseOption(currentWalkWorld(),effectiveLayout(),walkBody,avatar);
+  if(!option){announce('ここでは姿勢を変更できません',true);return;}
+  stopWalkHold();walkPose=option;Object.assign(avatar,option.center,{yaw:option.yaw,pitch:option.pitch});walkBlocked=null;render();
+}
+function slideSelectedChair(mode){
+  const slot=selectedSlot(),layout=currentLayout();
+  if(!slot||!layout)return;
+  const pose=chairSlide(currentPlan().body,effectiveLayout(),slot.id,mode);
+  if(!pose){announce('机の手前で向きと幅を合わせ、脚・天板・周囲の余裕を確認してください。',true);return;}
+  commit(draft=>{draft.layouts.find(v=>v.documentId===layout.documentId).body.slots.find(v=>v.id===slot.id).pose=pose;});
+  announce(mode==='tuck'?'椅子を机の下に移動しました':'椅子を引き出しました');
+}
 function walkPanelMarkup(){
   const a=avatarForLayout(),unknown=currentWalkWorld().assumed;
   return `<p class="panel-help">身体幅・身長を仮定して、家具や壁との干渉を確認します。家具・予算や保存データには追加されません。</p>
     <div class="walk-launch"><button id="walk-start-2d" class="button button-dark button-full">2Dで人物を動かす</button><button id="walk-start-fps" class="button button-light button-full">人の目線で歩く</button><button id="walk-place" class="button button-light button-full">床面で開始位置を指定</button></div>
     <form id="walk-body-form" class="form-stack"><div class="field-grid"><label>身体幅 (mm)<input name="widthMm" type="number" min="250" max="1200" value="${walkBody.widthMm}" required></label><label>身長 (mm)<input name="heightMm" type="number" min="900" max="2300" value="${walkBody.heightMm}" required></label></div><label>目線高さ (mm)<input name="eyeMm" type="number" min="500" max="2250" value="${walkBody.eyeMm}" required></label><button class="button button-light button-full">体格を適用</button></form>
-    <p class="panel-help">2Dでは方向ボタン、3D目線ではスティックで移動。PCはWASDとマウス（または画面ドラッグ）で操作できます。</p>
+    <p class="panel-help">2Dでは方向ボタン、3Dではスティックで方向転換して前進。姿勢変更と目線切替ができます。PCはWASDとマウス（または画面ドラッグ）で操作できます。</p>
     <label class="walk-trail-toggle"><input id="trail-visible" type="checkbox" ${trailVisible?'checked':''}> 経路を表示</label>
     <button id="clear-walk-trail" class="button button-light button-full" ${a?'':'disabled'}>経路を消す</button>
     <p class="panel-help">簡易の寸法シミュレーションです。実際の通行可否・バリアフリー適合は保証しません。${unknown?' 未入力寸法は表示用仮寸法です。':''}</p>`;
@@ -649,21 +695,24 @@ function walkerIcon(){
   return `<svg class="person-mascot" viewBox="0 0 40 44" aria-hidden="true"><g class="mascot-limbs" stroke="#34554a" stroke-width="5.5" stroke-linecap="round" fill="none"><path class="mascot-left-arm" d="M15 19L7 26"/><path class="mascot-right-arm" d="M25 19L33 26"/><path class="mascot-left-leg" d="M17 30L13 39"/><path class="mascot-right-leg" d="M23 30L27 39"/></g><rect x="13" y="15" width="14" height="17" rx="5" fill="#548570"/><rect x="13" y="4" width="14" height="13" rx="5" fill="#edbd97" stroke="#34554a" stroke-width="1.2"/><path d="M13 9Q13 2 21 3Q27 3 27 9Z" fill="#34554a"/><circle cx="17.5" cy="11.5" r=".9" fill="#34554a"/><circle cx="23" cy="11.5" r=".9" fill="#34554a"/></svg>`;
 }
 function walkMoveMarkup(){
-  if(view==='walk')return `<div class="walk-stick-group"><div id="walk-joystick" class="walk-joystick" aria-label="移動ジョイスティック（全方向）" role="group"><span class="joystick-guide joystick-up" aria-hidden="true">▲</span><span class="joystick-guide joystick-left" aria-hidden="true">◀</span><span class="joystick-guide joystick-right" aria-hidden="true">▶</span><span class="joystick-guide joystick-down" aria-hidden="true">▼</span><span class="joystick-knob" aria-hidden="true"></span></div><small>移動</small></div>`;
+  if(view==='walk')return `<div class="walk-stick-group"><div id="walk-joystick" class="walk-joystick" aria-label="方向転換ジョイスティック（全方向）" role="group"><span class="joystick-guide joystick-up" aria-hidden="true">▲</span><span class="joystick-guide joystick-left" aria-hidden="true">◀</span><span class="joystick-guide joystick-right" aria-hidden="true">▶</span><span class="joystick-guide joystick-down" aria-hidden="true">▼</span><span class="joystick-knob" aria-hidden="true"></span></div><small>向き・移動</small></div>`;
   return `<div class="walk-pad" aria-label="人物の移動"><button data-walk-dir="forward" class="walk-forward" aria-label="前進">↑</button><button data-walk-dir="left" aria-label="左へ移動">←</button><button data-walk-dir="back" aria-label="後退">↓</button><button data-walk-dir="right" aria-label="右へ移動">→</button></div>`;
 }
 function walkHud(){
   const a=avatarForLayout();if(!a)return '';
   const bearing=Math.round(((a.yaw*180/Math.PI)%360+360)%360);
   const settings=`<div class="walk-settings-content"><form id="walk-body-form" class="walk-body-grid"><label>身体幅 (mm)<input name="widthMm" type="number" min="250" max="1200" value="${walkBody.widthMm}" required></label><label>身長 (mm)<input name="heightMm" type="number" min="900" max="2300" value="${walkBody.heightMm}" required></label><label>目線 (mm)<input name="eyeMm" type="number" min="500" max="2250" value="${walkBody.eyeMm}" required></label><button type="submit">適用</button></form><div class="walk-trail-tools"><label><input id="trail-visible" type="checkbox" ${trailVisible?'checked':''}> 経路を表示</label><button id="clear-walk-trail">経路を消す</button><button id="walk-place">開始位置を変更</button></div><small class="walk-setting-note">簡易の寸法検討です。実際の通行可否を保証しません。</small></div>`;
-  return `<section class="walk-hud walk-dock" aria-label="歩行操作エリア" data-walk-x="${a.xMm}" data-walk-z="${a.zMm}" data-walk-yaw="${a.yaw}" data-walk-pitch="${a.pitch}"><div class="walk-readout"><span id="walk-status" role="status">${escapeHtml(walkStatus())}</span><span id="walk-bearing">${bearing}°</span><button id="walk-settings" aria-expanded="${walkSettingsOpen}" aria-label="動線設定">${walkSettingsOpen?'操作へ':'設定'}</button></div>${walkSettingsOpen?settings:walkPlacing?'<div class="walk-position-controls"><span>空いている床面を選択</span><button id="cancel-walk-placement" class="walk-cancel">取消</button></div>':`<div class="walk-control-row">${walkMoveMarkup()}<div class="walk-look">${view==='walk'?'<small class="walk-look-hint"><span class="desktop-walk-hint">WASDで移動</span><span class="touch-walk-hint">画面スワイプで視点</span></small><button id="walk-mouse-lock" aria-pressed="false" title="クリック後はマウスで見回す。Escで解除">マウス視点</button>':''}<div class="walk-turn-controls"><button data-walk-dir="turn-left" aria-label="左を向く">↶</button><button data-walk-dir="turn-right" aria-label="右を向く">↷</button></div><button id="walk-switch" class="walk-switch">${view==='walk'?'2Dで歩く':'目線で歩く'}</button></div>${view==='walk'?`<div class="walk-minimap">${walkMinimap(currentWalkWorld(),a,trailVisible?walkTrail:[])}</div>`:''}</div>`}</section>`;
+  const option=walkPose?null:poseOption(currentWalkWorld(),effectiveLayout(),walkBody,a);
+  const action=`<button id="walk-action" class="walk-action" ${walkPose||option?'':'disabled'}>${walkPose?'立つ':option?.label||'アクションなし'}</button>`;
+  const controls=view==='walk'?`<div class="walk-look"><small class="walk-look-hint"><span class="desktop-walk-hint">WASDで移動</span><span class="touch-walk-hint">画面で見回す</span></small>${action}<button id="walk-perspective" class="walk-switch" aria-pressed="${walkPerspective==='tps'}" aria-label="目線切替 FPS TPS">${walkPerspective==='tps'?'TPS':'FPS'} · 目線切替</button><button id="walk-mouse-lock" aria-pressed="false" title="クリック後はマウスで見回す。Escで解除">マウス視点</button></div><div class="walk-minimap">${walkMinimap(currentWalkWorld(),a,trailVisible?walkTrail:[])}</div>`:`<div class="walk-look">${action}</div>`;
+  return `<section class="walk-hud walk-dock ${walkPose?'pose-active':''}" aria-label="歩行操作エリア" data-walk-x="${a.xMm}" data-walk-z="${a.zMm}" data-walk-yaw="${a.yaw}" data-walk-pitch="${a.pitch}" data-walk-pose="${walkPose?.kind||'stand'}" data-walk-perspective="${walkPerspective}"><div class="walk-readout"><span id="walk-status" role="status">${escapeHtml(walkStatus()+(walkPerspective==='tps'&&view==='walk'&&!thirdPersonCamera(currentWalkWorld(),walkBody,a,walkPose).thirdPerson?' · 近接時FPS':''))}</span><span id="walk-bearing">${bearing}°</span><button id="walk-settings" aria-expanded="${walkSettingsOpen}" aria-label="動線設定">${walkSettingsOpen?'操作へ':'設定'}</button></div>${walkSettingsOpen?settings:walkPlacing?'<div class="walk-position-controls"><span>空いている床面を選択</span><button id="cancel-walk-placement" class="walk-cancel">取消</button></div>':`<div class="walk-control-row">${walkMoveMarkup()}${controls}</div>`}</section>`;
 }
 function renderWalkScreen(){
   const publicDemo=!!document.querySelector('.demo-banner');
-  root.innerHTML=`<div class="walk-screen ${view==='walk'?'walk-fps':'walk-plan'}"><header class="walk-header"><div class="walk-heading">${walkerIcon()}<div><strong>動線確認</strong><small>${publicDemo?'合成データ・個人情報入力禁止':'簡易動線確認・配置は変更しません'}</small></div></div><div class="walk-view-tabs" role="group" aria-label="歩行の視点"><button id="walk-view-2d" aria-pressed="${view==='2d'}">2D</button><button id="walk-view-fps" aria-pressed="${view==='walk'}">3D目線</button></div><button class="walk-close" id="walk-exit" aria-label="配置モードに戻る">×</button></header><main class="walk-scene"><div class="canvas-stage mode-walk ${walkPlacing?'placing':''}">${roomSvgMarkup()}</div></main>${walkHud()}<div id="live-message" class="toast" role="status" aria-live="polite"></div></div>`;
+  root.innerHTML=`<div class="walk-screen ${view==='walk'?'walk-fps':'walk-plan'}"><header class="walk-header"><div class="walk-heading">${walkerIcon()}<div><strong>動線確認</strong><small>${publicDemo?'合成データ・個人情報入力禁止':'簡易動線確認・配置は変更しません'}</small></div></div><div class="walk-view-tabs" role="group" aria-label="歩行の視点"><button id="walk-view-2d" aria-pressed="${view==='2d'}">2D</button><button id="walk-view-fps" aria-pressed="${view==='walk'}">3D</button></div><button class="walk-close" id="walk-exit" aria-label="配置モードに戻る">×</button></header><main class="walk-scene"><div class="canvas-stage mode-walk ${walkPlacing?'placing':''}">${roomSvgMarkup()}</div></main>${walkHud()}<div id="live-message" class="toast" role="status" aria-live="polite"></div></div>`;
   bindWalkEvents();bindFpsControls();bindCanvasNavigation();applyCanvasViewport();
   root.querySelector('.canvas-stage')?.addEventListener('click',event=>{
-    if(walkPlacing&&view==='2d'){const svg=root.querySelector('.room-canvas');if(svg&&event.target.closest('.floor-shape'))placeWalker(event,svg);else announce('空いている床面を選んでください',true);}
+    if(walkPlacing&&view==='2d'){const svg=root.querySelector('.room-canvas');if(svg&&event.target.closest('.floor-shape,.floor-covering'))placeWalker(event,svg);else announce('空いている床面を選んでください',true);}
   });
 }
 function bindPersonDrop(){
@@ -673,7 +722,7 @@ function bindPersonDrop(){
     const stage=root.querySelector('.canvas-stage'),svg=stage?.querySelector('.room-canvas'),r=stage?.getBoundingClientRect();
     if(!svg||!r||e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)return null;
     const hit=document.elementFromPoint(e.clientX,e.clientY);
-    if(!hit||!stage.contains(hit)||hit.closest('button,.selection-bar,.placement-bar,.furniture'))return null;
+    if(!hit||!stage.contains(hit)||hit.closest('button,.selection-bar,.placement-bar,.furniture:not(.floor-covering)'))return null;
     const target=placementCoordinates(e,svg);
     return clearance(currentWalkWorld(),walkBody,target).ok?target:null;
   };
@@ -693,7 +742,7 @@ function bindPersonDrop(){
     if(button.hasPointerCapture(id))button.releasePointerCapture(id);
     cleanup();
     if(savedMoved){e.preventDefault();suppressClick=true;if(target){
-      setAvatarAt(target);requestAnimationFrame(()=>startWalk('2d'));
+      setAvatarAt(target);requestAnimationFrame(()=>startWalk('walk'));
     }else announce('人型は家具や壁と重ならない床面に置いてください',true);}
   });
   for(const type of ['pointercancel','lostpointercapture'])button.addEventListener(type,()=>{if(pointer!==null)cancelPersonDrop?.();});
@@ -710,7 +759,7 @@ function selectionMarkup() {
 function render() {
   if (!state) return;
   stopWalkHold();releaseMouseLook();cancelFpsStick=null;
-  if(avatar&&!avatarForLayout()){avatar=null;walkTrail=[];walkBlocked=null;walkPlacing=false;if(view==='walk')view='2d';if(canvasMode==='walk')canvasMode='select';stopWalkHold();}
+  if(avatar&&!avatarForLayout()){walkPose=null;avatar=null;walkTrail=[];walkBlocked=null;walkPlacing=false;if(view==='walk')view='2d';if(canvasMode==='walk')canvasMode='select';stopWalkHold();}
   document.body.classList.toggle('walk-mode-active',canvasMode==='walk'&&!!avatarForLayout());
   document.body.classList.toggle('canvas-focus',focusView&&canvasMode!=='walk');
   if(canvasMode==='walk'&&avatarForLayout()){renderWalkScreen();return;}
@@ -821,7 +870,7 @@ async function confirmMySet(review) {
     return;
   }
   if (warnings.length && !review) { reviewWarnings(mySet, warnings); return; }
-  const confirmation = { revisionId: mySet.revisionId, confirmedAt: new Date().toISOString(), validatorVersion: 1, acceptedWarnings: issueIds };
+  const confirmation = { revisionId: mySet.revisionId, confirmedAt: new Date().toISOString(), validatorVersion: 2, acceptedWarnings: issueIds };
   const next = deep(state);
   next.confirmations.push(confirmation);
   writePending = true;
@@ -878,7 +927,22 @@ function bindWalkEvents(){
   root.querySelector('#walk-start-2d')?.addEventListener('click',()=>startWalk('2d'));
   root.querySelector('#walk-start-fps')?.addEventListener('click',()=>startWalk('walk'));
   root.querySelector('#walk-place')?.addEventListener('click',()=>startWalk('2d',true));
-  root.querySelector('#walk-switch')?.addEventListener('click',()=>startWalk(view==='walk'?'2d':'walk'));
+  // A touch immediately following the captured person drag may not synthesize
+  // a compatibility click. Handle a short deliberate tap; mouse/keys keep click.
+  const tapControl=(id,activate)=>{
+    const control=root.querySelector(id);if(!control)return;
+    control.addEventListener('click',()=>{if(!control.disabled)activate();});
+    let tap=null;
+    control.addEventListener('pointerdown',e=>{if(e.pointerType==='touch'&&!control.disabled)tap={id:e.pointerId,x:e.clientX,y:e.clientY};});
+    control.addEventListener('pointercancel',()=>tap=null);
+    control.addEventListener('pointerup',e=>{
+      if(tap?.id!==e.pointerId)return;
+      const travel=Math.hypot(e.clientX-tap.x,e.clientY-tap.y);tap=null;
+      if(travel<12){e.preventDefault();requestAnimationFrame(()=>{if(control.isConnected&&!control.disabled)activate();});}
+    });
+  };
+  tapControl('#walk-action',toggleWalkAction);
+  tapControl('#walk-perspective',()=>{walkPerspective=walkPerspective==='fps'?'tps':'fps';render();});
   root.querySelector('#walk-exit')?.addEventListener('click',endWalk);
   root.querySelector('#walk-settings')?.addEventListener('click',()=>{stopWalkHold();walkSettingsOpen=!walkSettingsOpen;render();});
   root.querySelector('#cancel-walk-placement')?.addEventListener('click',()=>{walkPlacing=false;render();});
@@ -886,6 +950,7 @@ function bindWalkEvents(){
   root.querySelector('#clear-walk-trail')?.addEventListener('click',()=>{const a=avatarForLayout();walkTrail=a?[{xMm:a.xMm,zMm:a.zMm}]:[];render();});
   root.querySelector('#walk-body-form')?.addEventListener('submit',event=>{
     event.preventDefault();const next=bodyConfig(Object.fromEntries(new FormData(event.currentTarget)));
+    if(walkPose){announce('立ってから体格を変更してください。',true);return;}
     if(avatarForLayout()&&!clearance(currentWalkWorld(),next,avatar).ok){
       if(canvasMode==='walk'){announce('現在位置ではこの体格を適用できません。空いた場所へ移動してください。',true);return;}
       avatar=null;walkTrail=[];walkBlocked=null;
@@ -921,6 +986,8 @@ function bindEvents() {
   document.querySelectorAll('[data-panel-open]').forEach(button=>button.onclick=()=>openPanel(button.dataset.panelOpen));
   document.querySelector('#close-panel')?.addEventListener('click',closePanel);
   document.querySelector('#hide-tools')?.addEventListener('click',closePanel);
+  document.querySelector('#chair-tuck')?.addEventListener('click',()=>slideSelectedChair('tuck'));
+  document.querySelector('#chair-pull')?.addEventListener('click',()=>slideSelectedChair('pull'));
   document.querySelector('#quick-rotate')?.addEventListener('click',()=>moveSelected('r',100));
   document.querySelector('#clear-selection')?.addEventListener('click',()=>selectOnly(draft=>{draft.selection.slotId=null;}));
   document.querySelector('#place-center')?.addEventListener('click',()=>placeFurnitureAt(null));
@@ -938,9 +1005,9 @@ function bindEvents() {
     announce('セット予算を更新しました');
   });
   document.querySelector('.room-canvas')?.addEventListener('click',event=>{
-    if(walkPlacing&&canvasMode==='walk'&&view==='2d'){if(event.target.closest('.floor-shape'))placeWalker(event,event.currentTarget);else announce('空いている床面を選んでください');return;}
+    if(walkPlacing&&canvasMode==='walk'&&view==='2d'){if(event.target.closest('.floor-shape,.floor-covering'))placeWalker(event,event.currentTarget);else announce('空いている床面を選んでください');return;}
     if (!placementType || canvasMode!=='select') return;
-    if (!event.target.closest('.floor-shape')) {announce('床面の空いている場所を選択してください');return;}
+    if (!event.target.closest('.floor-shape,.floor-covering')) {announce('床面の空いている場所を選択してください');return;}
     placeFurnitureAt(placementCoordinates(event,event.currentTarget));
   });
   for (const el of document.querySelectorAll('#create-myset, #product-create-myset')) el.addEventListener('click', () => {
@@ -1209,7 +1276,7 @@ function keyHandler(event) {
     event.preventDefault();orbit=normalizeCamera(orbit.yaw+(event.key==='ArrowLeft'?-0.12:event.key==='ArrowRight'?0.12:0),orbit.pitch+(event.key==='ArrowUp'?0.08:event.key==='ArrowDown'?-0.08:0));render();return;
   }
   if(!typing&&canvasMode==='walk'&&!event.ctrlKey&&!event.metaKey&&!event.altKey){
-    if(fpsReady()&&FPS_KEYS.has(event.code)){
+    if(fpsReady()&&!walkPose&&FPS_KEYS.has(event.code)){
       event.preventDefault();
       if(!fpsKeys.has(event.code)&&!event.repeat){fpsKeys.add(event.code);updateFpsMotion(true);}
       return;

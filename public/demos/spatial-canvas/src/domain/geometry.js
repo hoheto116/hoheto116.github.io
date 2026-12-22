@@ -94,8 +94,32 @@ export function footprintCorners(slot) {
   return [[-width / 2, -depth / 2], [width / 2, -depth / 2], [width / 2, depth / 2], [-width / 2, depth / 2]].map(([x, z]) => ({ xMm: slot.pose.xMm + x * c + z * s, zMm: slot.pose.zMm - x * s + z * c }));
 }
 
+const measured = d => [d?.widthMm,d?.depthMm,d?.heightMm].every(n=>Number.isFinite(n)&&n>0);
+export function floorCovering(slot) {
+  return slot.type==='rug' && measured(slot.dimensions) && slot.dimensions.heightMm<=25 && Math.abs(slot.pose.yMm)<=EPSILON_MM;
+}
+// Abstract four-legged models only. Product dimensions alone do not prove the
+// geometry of an apron, pedestal, armrests or legs.
+export function openFurniture(slot) {
+  const d=slot.dimensions;
+  if(!measured(d)||slot.dimensionSource==='product'||Math.abs(slot.pose.yMm)>EPSILON_MM)return false;
+  return slot.type==='desk'&&d.widthMm>=600&&d.depthMm>=400&&d.heightMm>=500&&d.heightMm<=1100
+    ||slot.type==='chair'&&d.widthMm>=350&&d.depthMm>=350&&d.heightMm>=600&&d.heightMm<=1200;
+}
+export function seatHeight(slot){return Math.round(slot.dimensions.heightMm*.52);}
+function furnitureParts(slot){
+  const d=slot.dimensions, a=(slot.pose.yawMilliDeg||0)*Math.PI/180000,c=Math.cos(a),s=Math.sin(a),parts=[];
+  const add=(id,x,z,y,w,dep,h)=>parts.push({id:slot.id+':'+id,slot:{...slot,pose:{...slot.pose,xMm:slot.pose.xMm+x*c+z*s,zMm:slot.pose.zMm-x*s+z*c}},yMm:slot.pose.yMm+y,dimensions:{widthMm:w,depthMm:dep,heightMm:h}});
+  const leg=Math.min(65,Math.round(Math.min(d.widthMm,d.depthMm)*.10)), top=slot.type==='desk'?d.heightMm:seatHeight(slot);
+  const slab=Math.min(45,Math.round(top*.07)), inset=leg/2+12;
+  for(const x of [-1,1])for(const z of [-1,1])add('leg:'+x+':'+z,x*(d.widthMm/2-inset),z*(d.depthMm/2-inset),0,leg,leg,top-slab);
+  add('surface',0,0,top-slab,d.widthMm,d.depthMm,slab);
+  if(slot.type==='chair')add('back',0,-d.depthMm/2+leg/2,top,d.widthMm,leg,d.heightMm-top);
+  return parts;
+}
 export function occupiedComponents(slot) {
   const d = slot.dimensions || {};
+  if(openFurniture(slot))return furnitureParts(slot);
   if (slot.type !== 'loftBed' || ![d.widthMm, d.depthMm, d.heightMm].every((n) => Number.isFinite(n) && n > 0)) {
     return [{ id: slot.id, slot, yMm: slot.pose.yMm, dimensions: d }];
   }
@@ -155,7 +179,7 @@ export function validateLayout(plan, layout) {
       issue('DIMENSION_UNKNOWN', 'UNKNOWN', slot.id, '寸法が未確定のため、適合を判定できません');
       continue;
     }
-    const components = occupiedComponents(slot);
+    const components = openFurniture(slot)?[{id:slot.id,slot,yMm:slot.pose.yMm,dimensions:d}]:occupiedComponents(slot);
     for (const component of components) {
       const footprint = footprintCorners({ ...component.slot, dimensions: component.dimensions, pose: { ...component.slot.pose, yMm: component.yMm } });
       for (let i = 0; i < footprint.length; i++) {
@@ -177,12 +201,47 @@ export function validateLayout(plan, layout) {
   for (let i = 0; i < slots.length; i++) for (let j = i + 1; j < slots.length; j++) {
     const a = slots[i], b = slots[j], da = a.dimensions || {}, db = b.dimensions || {};
     if (![da.widthMm, da.depthMm, da.heightMm, db.widthMm, db.depthMm, db.heightMm].every((n) => Number.isFinite(n) && n > 0)) continue;
-    const aParts = occupiedComponents(a), bParts = occupiedComponents(b);
+    const pair=[a.type,b.type].sort().join(',');
+    const boundsOverlap=polygonsOverlap(footprintCorners(a),footprintCorners(b));
+    if(boundsOverlap && ((floorCovering(a)&&b.type!=='rug'&&b.pose.yMm===0)||(floorCovering(b)&&a.type!=='rug'&&a.pose.yMm===0))){
+      issue('FLOOR_COVERING','WARN',a.id+','+b.id,'薄いマットを床置き家具の下に敷く想定です。実物の段差・安定性は未確認');
+      continue;
+    }
+    const deskChair=pair==='chair,desk'&&openFurniture(a)&&openFurniture(b);
+    const parts=slot=>deskChair||slot.type==='loftBed'?occupiedComponents(slot):[{slot,yMm:slot.pose.yMm,dimensions:slot.dimensions}];
+    const aParts = parts(a), bParts = parts(b);
     const collision = aParts.some((ac) => bParts.some((bc) => {
       const verticalOverlap = ac.yMm < bc.yMm + bc.dimensions.heightMm - EPSILON_MM && bc.yMm < ac.yMm + ac.dimensions.heightMm - EPSILON_MM;
       return verticalOverlap && polygonsOverlap(footprintCorners({ ...ac.slot, dimensions: ac.dimensions, pose: { ...ac.slot.pose, yMm: ac.yMm } }), footprintCorners({ ...bc.slot, dimensions: bc.dimensions, pose: { ...bc.slot.pose, yMm: bc.yMm } }));
     }));
     if (collision) issue('FURNITURE_COLLISION', 'BLOCK', `${a.id},${b.id}`, `${a.type} と ${b.type} が重なっています`);
+    else if(deskChair&&boundsOverlap)issue('ABSTRACT_CLEARANCE','WARN',a.id+','+b.id,'抽象モデルの脚・座面・天板では収納可能。実物の構造は未確認');
   }
   return issues;
+}
+
+// Slide an aligned abstract chair along the desk's front axis. The whole path
+// (including other furnishings and room limits) must pass the same validator.
+export function chairSlide(plan,layout,chairId,mode){
+  const chair=layout.slots.find(s=>s.id===chairId);
+  if(chair?.type!=='chair'||!openFurniture(chair)||!['tuck','pull'].includes(mode))return null;
+  const desks=layout.slots.filter(s=>s.type==='desk'&&openFurniture(s)).sort((a,b)=>Math.hypot(a.pose.xMm-chair.pose.xMm,a.pose.zMm-chair.pose.zMm)-Math.hypot(b.pose.xMm-chair.pose.xMm,b.pose.zMm-chair.pose.zMm));
+  for(const desk of desks){
+    const yaw=(desk.pose.yawMilliDeg||0)*Math.PI/180000,c=Math.cos(yaw),s=Math.sin(yaw);
+    const dx=chair.pose.xMm-desk.pose.xMm,dz=chair.pose.zMm-desk.pose.zMm,x=dx*c-dz*s,z=dx*s+dz*c;
+    const diff=((chair.pose.yawMilliDeg-desk.pose.yawMilliDeg)%360000+540000)%360000-180000;
+    if(Math.abs(diff)>1||Math.abs(x)>Math.max(0,(desk.dimensions.widthMm-chair.dimensions.widthMm)/2-80)||z>=0||z<-(desk.dimensions.depthMm+chair.dimensions.depthMm+900))continue;
+    const edge=(desk.dimensions.depthMm+chair.dimensions.depthMm)/2;
+    const targetZ=mode==='tuck'?-edge+Math.min(chair.dimensions.depthMm*.60,desk.dimensions.depthMm*.55):-edge-160;
+    if(mode==='tuck'&&z>=targetZ-2||mode==='pull'&&z<=targetZ+2)continue;
+    const candidate=structuredClone(layout),target=candidate.slots.find(v=>v.id===chairId),steps=Math.ceil(Math.abs(targetZ-z)/15);
+    let ok=true;
+    for(let i=0;i<=steps;i++){
+      const p=z+(targetZ-z)*i/steps;
+      target.pose.xMm=Math.round(desk.pose.xMm+x*c+p*s);target.pose.zMm=Math.round(desk.pose.zMm-x*s+p*c);
+      if(validateLayout(plan,candidate).some(v=>(v.severity==='BLOCK'||v.severity==='UNKNOWN')&&v.targetId.split(',').includes(chairId))){ok=false;break;}
+    }
+    if(ok)return {...target.pose};
+  }
+  return null;
 }
