@@ -23,6 +23,18 @@ export default function Home(){return <main className="portfolio-home">
     </article>
     <h2>その他の代表作品</h2>
     <div className="home-work-grid">
+      <article className="home-work-card" data-product="engineering-simulator">
+        <Link href="/works/engineering-simulator/" className="work-cover" aria-label="Engineering Simulatorの作品詳細">
+          <img src="/images/engineering-simulator/demo-chat.png?v=0628709" alt="架空の業務依頼について経理担当と相談し、資料を確認するEngineering Simulatorのデモ" width={1440} height={1000}/>
+        </Link>
+        <div className="work-card-copy">
+          <p className="eyebrow">体験デモ公開 · 本体開発中</p>
+          <h3>Engineering Simulator</h3>
+          <p>仮想企業で、要件ヒアリングから計画・レビュー・納品まで。実務に近い判断と対話を体験する。</p>
+          <div className="work-card-actions"><a className="feature-primary" href="/demos/engineering-simulator/index.html?v=0628709">業務体験デモ</a><Link href="/works/engineering-simulator/">作品詳細</Link></div>
+          <small>架空の業務 · 固定応答 · 実AI・正式採点なし</small>
+        </div>
+      </article>
       <article className="home-work-card" data-product="household-finance">
         <Link href="/works/household-finance/" className="work-cover" aria-label="Household Financeの作品詳細">
           <img src="/images/household-finance/demo-cover.jpg?v=70cece3" alt="架空の月次精算額と計算内訳を表示したHousehold Financeの説明用デモ" width={1120} height={720}/>

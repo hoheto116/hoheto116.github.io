@@ -63,3 +63,6 @@ body>header nav a:first-child{font-weight:650;color:#315f50}
  .portfolio-home #experience .three{grid-template-columns:1fr}
  .detail-demo{padding:12px}
 }
+
+/* Keep three representative project cards alongside each other on wide displays. */
+@media(min-width:1000px){.home-work-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
