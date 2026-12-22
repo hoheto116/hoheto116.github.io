@@ -86,6 +86,19 @@ export function walkStep(world, person, start, dx, dz) {
   return {position,blocked:null,clearanceMm:result.clearanceMm};
 }
 export function walkVector(forward,right,yaw,step=120){
-  const length=Math.hypot(forward,right)||1;
+  const length=Math.max(1,Math.hypot(forward,right));
   return {xMm:Math.round((Math.sin(yaw)*forward+Math.cos(yaw)*right)*step/length),zMm:Math.round((Math.cos(yaw)*forward-Math.sin(yaw)*right)*step/length)};
+}
+
+// T20: analog magnitude is retained; diagonal full input never runs faster.
+export function joystickVector(dx,dy,radius,deadZone=.12){
+  if(![dx,dy,radius].every(Number.isFinite)||radius<=0)return {forward:0,right:0};
+  const length=Math.hypot(dx,dy),ratio=Math.min(1,length/radius);
+  if(ratio<=deadZone)return {forward:0,right:0};
+  const magnitude=(ratio-deadZone)/(1-deadZone);
+  return {forward:-dy/length*magnitude,right:dx/length*magnitude};
+}
+export function walkKeyVector(keys){
+  const has=(...names)=>names.some(name=>keys.has(name))?1:0;
+  return {forward:has('KeyW','ArrowUp')-has('KeyS','ArrowDown'),right:has('KeyD','ArrowRight')-has('KeyA','ArrowLeft')};
 }

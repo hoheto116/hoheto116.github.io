@@ -416,3 +416,38 @@ body.walk-mode-active>.demo-banner{display:none}
 }
 .walk-setting-note{display:block;font-size:10px;color:#6e7e73;margin-top:4px}
 .walk-header button{touch-action:manipulation}
+
+/* T20 — Keep thumb controls in the dock; the scene remains entirely unobstructed. */
+.walk-screen.walk-fps .walk-control-row{grid-template-columns:minmax(90px,1fr) auto minmax(85px,155px);align-items:center}
+.walk-stick-group{display:flex;flex-direction:column;align-items:center;justify-self:start;gap:2px;min-width:0}
+.walk-stick-group>small,.walk-look-hint{font-size:11px;font-weight:600;color:#657c70;text-align:center;line-height:1.2}
+.walk-joystick{--stick-size:clamp(96px,30vw,118px);position:relative;isolation:isolate;display:block;width:var(--stick-size);height:var(--stick-size);flex:none;touch-action:none;user-select:none;-webkit-user-select:none;border-radius:50%;background:radial-gradient(circle at center,#e0eadf 0 23%,#edf3e9 24% 62%,#d9e5d8 63% 64%,#e9f0e6 65%);border:1px solid #c4d3c4;box-shadow:inset 0 1px 4px #34554a12;cursor:grab}
+.walk-joystick.joystick-active{background:radial-gradient(circle at center,#d1e3d1 0 23%,#e2eee0 24% 62%,#bdd4bd 63% 64%,#e9f0e6 65%);cursor:grabbing}
+.joystick-guide{position:absolute;color:#7a9986;font-size:10px;line-height:1;pointer-events:none}
+.joystick-up{top:6px;left:50%;transform:translateX(-50%)}
+.joystick-down{bottom:6px;left:50%;transform:translateX(-50%)}
+.joystick-left{left:6px;top:50%;transform:translateY(-50%)}
+.joystick-right{right:6px;top:50%;transform:translateY(-50%)}
+.joystick-knob{position:absolute;top:50%;left:50%;width:42%;height:42%;border-radius:50%;background:radial-gradient(circle at 35% 28%,#789b82,#426952 76%);border:2px solid #fffefa;box-shadow:0 3px 6px #2d4f3d45;transform:translate(-50%,-50%);pointer-events:none}
+.walk-joystick.joystick-active .joystick-knob{background:radial-gradient(circle at 35% 25%,#8eaf90,#4e765b 76%)}
+.walk-screen.walk-fps .walk-look{min-width:0}
+.walk-screen #walk-mouse-lock{min-height:32px;line-height:1.1;font-size:11px;white-space:nowrap}
+.walk-screen #walk-mouse-lock[aria-pressed=true]{background:#36584a;color:#fffefa}
+.walk-screen .mouse-look-active{cursor:none!important}
+.touch-walk-hint{display:none}
+@media(pointer:coarse),(hover:none){
+  .desktop-walk-hint,.walk-screen #walk-mouse-lock{display:none}
+  .touch-walk-hint{display:inline}
+}
+@media(max-width:720px){
+  .walk-screen.walk-fps .walk-control-row{grid-template-columns:auto minmax(61px,auto) minmax(0,1fr);gap:6px}
+  .walk-joystick{--stick-size:clamp(91px,29vw,112px)}
+  .walk-look-hint{font-size:10px;line-height:1.15;max-width:90px}
+  .walk-stick-group>small{font-size:10px}
+}
+@media(max-height:500px) and (min-width:721px){
+  .walk-joystick{--stick-size:83px}
+  .walk-stick-group>small{display:none}
+  .walk-screen.walk-fps .walk-control-row{min-height:83px}
+  .walk-screen.walk-fps .walk-look-hint{font-size:10px}
+}
