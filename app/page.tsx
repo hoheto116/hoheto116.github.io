@@ -7,22 +7,20 @@ export default function Home(){return <main className="portfolio-home">
     <div className="home-intro-links"><a href="#works">作品を見る</a><a href="#experience">実務経験</a></div>
   </section>
   <section id="works" className="home-works">
-    <article className="home-feature">
-      <div className="feature-copy">
-        <p className="eyebrow">操作できる公開デモ</p>
-        <h2>Spatial Canvas</h2>
-        <p className="feature-lead">家具を置くだけでなく、<br/>その部屋で暮らす体験を試す。</p>
-        <p>2D・3Dで部屋を設計し、FPS/TPSで室内を歩き、座る・寝転ぶことで動線や視点を確認。商品候補と購入予定額も比較できます。</p>
-        <div className="feature-actions"><a className="feature-primary" href="/demos/spatial-canvas/index.html?v=req24-20261222">デモを体験する</a><Link href="/works/spatial-canvas/">作品詳細</Link></div>
-        <small>登録不要 · 合成サンプル · ブラウザー内保存</small>
-      </div>
-      <Link href="/works/spatial-canvas/" className="feature-images" aria-label="Spatial Canvasの作品詳細を表示">
-        <figure><img src="/images/spatial-canvas/demo-3d.jpg?v=616ff2b" alt="Spatial Canvasの合成サンプルの立体配置" width={1440} height={900}/><figcaption>3D配置・回転</figcaption></figure>
-        <figure><img src="/images/spatial-canvas/demo-mobile-tps.jpg?v=req24-20261222" alt="スマートフォン相当の三人称視点による動線確認" width={390} height={844}/><figcaption>動線確認</figcaption></figure>
-      </Link>
-    </article>
-    <h2>その他の代表作品</h2>
+    <h2>個人開発プロダクト</h2>
     <div className="home-work-grid">
+      <article className="home-work-card" data-product="spatial-canvas">
+        <Link href="/works/spatial-canvas/" className="work-cover" aria-label="Spatial Canvasの作品詳細">
+          <img src="/images/spatial-canvas/demo-3d.jpg?v=616ff2b" alt="Spatial Canvasの合成サンプルの立体配置" width={1440} height={900}/>
+        </Link>
+        <div className="work-card-copy">
+          <p className="eyebrow">操作デモ公開</p>
+          <h3>Spatial Canvas</h3>
+          <p>2D・3Dで家具を配置し、人物目線で動線や使い心地を確認。商品候補と購入予定額も比較できます。</p>
+          <div className="work-card-actions"><a className="feature-primary" href="/demos/spatial-canvas/index.html?v=req24-20261222">デモを体験する</a><Link href="/works/spatial-canvas/">作品詳細</Link></div>
+          <small>登録不要 · 合成サンプル · ブラウザー内保存</small>
+        </div>
+      </article>
       <article className="home-work-card" data-product="engineering-simulator">
         <Link href="/works/engineering-simulator/" className="work-cover" aria-label="Engineering Simulatorの作品詳細">
           <img src="/images/engineering-simulator/demo-chat.png?v=0628709" alt="架空の業務依頼について経理担当と相談し、資料を確認するEngineering Simulatorのデモ" width={1440} height={1000}/>

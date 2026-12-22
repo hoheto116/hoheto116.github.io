@@ -64,5 +64,5 @@ body>header nav a:first-child{font-weight:650;color:#315f50}
  .detail-demo{padding:12px}
 }
 
-/* Keep three representative project cards alongside each other on wide displays. */
-@media(min-width:1000px){.home-work-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+/* Equal project cards: two columns on larger screens, one on phones. */
+@media(min-width:701px){.portfolio-home .home-work-grid{grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:1fr}}
