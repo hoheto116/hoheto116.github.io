@@ -6,44 +6,66 @@
 <meta name="description" content="業務の目的から登録済みの機能を組み合わせ、架空データで操作するAdaptive Workspaceの体験デモ。">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>Adaptive Workspace | 体験デモ</title>
-<link rel="stylesheet" href="./demo.css?v=aw1">
-<script type="module" src="./demo.mjs?v=aw1"></script>
+<link rel="stylesheet" href="./demo.css?v=aw2">
+<script type="module" src="./demo.mjs?v=aw2"></script>
 </head>
 <body>
 <header class="header">
-  <div class="brand"><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span><div>Adaptive Workspace<small>UI Studio</small></div></div>
-  <div class="header-actions"><span class="demo-tag">合成データ</span><button id="reset" class="quiet" type="button">初期化</button><a href="../../works/adaptive-workspace/">作品詳細 ↗</a></div>
+  <div class="header-inner">
+    <div class="brand"><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span><div>Adaptive Workspace<small>業務UIを組み立てる体験デモ</small></div></div>
+    <div class="header-actions"><button id="reset" class="quiet" type="button">最初から</button><a href="../../works/adaptive-workspace/">作品詳細 ↗</a></div>
+  </div>
 </header>
 <main>
-  <section class="intro">
-    <div><h1>業務に合わせて、UIを構成する。</h1><p>目的から画面を組み立て、データ連携まで体験。</p></div>
-    <label class="role-label" for="role">デモロール<select id="role"><option value="reviewer">レビュー担当者</option><option value="employee">一般従業員</option></select></label>
+  <nav class="steps" aria-label="体験のステップ">
+    <button id="goal-step" class="step" type="button"><span class="step-number">1</span><span>目的を選ぶ</span></button>
+    <button id="design-step" class="step" type="button"><span class="step-number">2</span><span>画面を作る</span></button>
+    <button id="run-step" class="step" type="button"><span class="step-number">3</span><span>操作を試す</span></button>
+  </nav>
+  <section id="choose" class="choose" aria-labelledby="goal-title">
+    <div class="page-heading">
+      <h1 id="goal-title" tabindex="-1">どんな業務を行いたいですか？</h1>
+      <p>目的に合わせて、必要な機能とデータのつながりを組み合わせます。</p>
+    </div>
+    <div id="goals" class="goals" aria-label="業務目的"></div>
+    <div class="choose-actions"><button id="generate" class="primary" type="button">選んだ業務の画面を作る <span aria-hidden="true">→</span></button><small>ルールベースの画面提案・架空データで体験できます。</small></div>
+    <details class="role-details">
+      <summary>利用者の権限を変えて試す</summary>
+      <label class="role-label" for="role">デモロール<select id="role"><option value="reviewer">レビュー担当者</option><option value="employee">一般従業員</option></select></label>
+      <p id="role-help">選べる業務・機能が変わります。権限を変更すると体験中のデータは初期化されます。</p>
+    </details>
   </section>
-  <section class="workspace" aria-label="UI構成と業務体験">
-    <aside class="builder">
-      <div class="builder-head"><h2>構成スタジオ</h2><span id="catalog-count" class="pill"></span></div>
-      <div class="goal-panel">
-        <div class="section-head"><h3>業務目的を選ぶ</h3><span class="rule-pill">ルールベース</span></div>
-        <div id="goals" class="goals"></div>
-        <button id="generate" class="primary wide" type="button">画面案を作る</button>
-        <div id="proposal-info" hidden></div>
-      </div>
-      <button id="settings-toggle" class="settings-toggle" type="button" aria-expanded="false" aria-controls="configuration">機能の配置・接続を調整</button>
-      <section id="configuration" class="configuration">
-        <h3>機能の配置</h3><div id="slots"></div>
-        <h3>入出力の接続</h3><div id="wires"></div>
-      </section>
-    </aside>
-    <section class="stage" aria-label="プレビューと業務画面">
-      <div class="stage-head">
-        <div class="tabs" role="group" aria-label="表示画面"><button id="design-tab" type="button" aria-pressed="true">画面プレビュー</button><button id="run-tab" type="button" aria-pressed="false">業務を体験</button><button id="json-tab" type="button" aria-pressed="false">構成JSON</button></div>
-        <div class="stage-progress"><span id="state-label" class="pill"></span><button id="save" class="primary" type="button">保存して体験</button></div>
+  <section id="workspace" class="workspace" hidden aria-label="UI構成と業務体験">
+    <div class="page-heading stage-title">
+      <div><h1 id="stage-title" tabindex="-1"></h1><p id="stage-description"></p></div>
+      <span id="state-label" class="pill"></span>
+    </div>
+    <div class="stage" aria-label="プレビューと業務画面">
+      <div id="proposal-info" hidden></div>
+      <div id="action-bar" class="action-bar">
+        <button id="back-to-goals" class="secondary" type="button">← 目的を変更</button>
+        <button id="apply" class="primary" type="button" hidden>この画面案を採用</button>
+        <button id="save" class="primary" type="button" hidden>保存して業務を体験 <span aria-hidden="true">→</span></button>
+        <button id="discard" class="secondary" type="button" hidden>提案を破棄</button>
+        <button id="resume" class="primary" type="button" hidden>業務体験に戻る <span aria-hidden="true">→</span></button>
       </div>
       <div id="status" role="status"></div>
+      <div id="coach" class="coach" hidden></div>
       <div id="stage-content" class="stage-content"></div>
-    </section>
+      <div class="preview-footer"><button id="preview-next" type="button" class="primary" hidden>この画面案を採用</button></div>
+      <div id="details-panel" class="details-panel">
+        <button id="settings-toggle" class="settings-toggle" type="button" aria-expanded="false" aria-controls="configuration">詳細設定：機能の配置・接続・JSON</button>
+        <section id="configuration" class="configuration" hidden>
+          <div class="config-header"><h2>画面構成を調整</h2><span id="catalog-count" class="pill"></span></div>
+          <p class="muted">機能の順序やデータ接続は変更できます。保存するまで業務体験には反映されません。</p>
+          <div class="configuration-grid"><div><h3>機能の配置</h3><div id="slots"></div></div><div><h3>入出力の接続</h3><div id="wires"></div></div></div>
+          <div class="tabs" role="group" aria-label="表示画面"><button id="design-tab" type="button" aria-pressed="true">画面プレビュー</button><button id="json-tab" type="button" aria-pressed="false">構成JSON</button></div>
+        </section>
+      </div>
+      <div id="runtime-footer" class="runtime-footer" hidden><button id="edit-layout" class="secondary" type="button">← 画面構成に戻る</button><button id="another-goal" class="secondary" type="button">別の業務を試す →</button></div>
+    </div>
   </section>
-  <footer>公開用の独立した短縮デモです。実AI・本番接続・実認証はありません。操作内容と保存版はブラウザーのメモリー内だけに保持され、再読み込みで消えます。</footer>
+  <footer>公開用の独立した短縮デモです。実AI・本番接続・実認証はありません。データと保存版は再読み込みで消えます。</footer>
 </main>
 </body>
 </html>
