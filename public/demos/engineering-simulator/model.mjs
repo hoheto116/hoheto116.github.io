@@ -14,7 +14,7 @@ export const QUESTIONS = [
   { id:'source', actor:'accounting', label:'入力資料を確認したい', reply:'サンプルの売上明細を共有しました。店舗コード・商品名・個数・単価が入っています。資料タブから確認してください。' },
   { id:'scope', actor:'accounting', label:'何を集計すればよいですか？', reply:'まずは店舗別の売上合計が分かるレポートをお願いします。集計対象はこのサンプルの2店舗です。' },
   { id:'exceptions', actor:'accounting', label:'入力に不足があった場合は？', reply:'不明なデータを勝手に補完せず、別に記録して確認できるようにしたいです。' },
-  { id:'deadline', actor:'manager', label:'納期と優先度を確認したい', reply:'このデモでは納期を Day 5 とします。まず依頼範囲をそろえ、開始案を共有してください。' },
+  { id:'deadline', actor:'manager', label:'納期と優先度を確認したい', reply:'5日目までに見せてもらえると助かります。まずは何を作るか整理して、共有してください。' },
   { id:'method', actor:'reviewer', label:'設計の相談をしたい', reply:'結果だけでなく、入力をどう検証するか、集計結果をどう照合するかも説明できると安心ですね。' },
 ];
 export const INPUT_ROWS = [
@@ -30,7 +30,7 @@ export function newDemo() {
     events:[{label:'新しい業務相談が届きました', actor:'accounting'}],
     messages:{
       accounting:[{sender:'actor',text:'毎月、店舗から届く明細を手作業で集計しています。店舗ごとの売上がすぐに分かるようにできませんか？'}],
-      manager:[{sender:'actor',text:'今回の改善を担当してもらいます。経理担当の森さんと相談し、開始案をまとめてください。'}],
+      manager:[{sender:'actor',text:'今回の改善をお願いしたいです。経理の森さんに困っていることを聞いてみてください。'}],
       reviewer:[{sender:'actor',text:'困ったことがあれば相談してください。設計や検証の観点も一緒に確認しましょう。'}],
     },
   };
@@ -73,12 +73,13 @@ export function step(state,event) {
     case 'plan': {
       require(s.phase==='discovery'&&!s.plan&&canPlan(s),'依頼内容・資料・納期を先に確認してください。');
       s.plan={version:1,approvals:['accounting','manager']};
-      for(const actor of ['accounting','manager']) reply(s,actor,'開始案 v1 を確認しました。デモ用の試用承認を記録します。');
-      note(s,'開始案 v1 の試用承認がそろいました','manager');break;
+      reply(s,'accounting','はい、店舗ごとの売上が確認できれば大丈夫です。よろしくお願いします。');
+      reply(s,'manager','認識は合っています。この範囲で進めましょう。');
+      note(s,'開始案 v1 の試用承認がそろいました','system');break;
     }
     case 'start': {
       require(s.phase==='discovery'&&s.plan?.approvals.length===2,'開始案の確認が必要です。');
-      s.phase='active';note(s,'開始を確定しました。タスクが利用できます。','manager');break;
+      s.phase='active';note(s,'開始を確定しました。タスクが利用できます。','system');break;
     }
     case 'task': {
       require(s.phase==='active'&&taskIds.includes(e.id)&&TASK_TRANSITIONS[s.tasks[e.id]].includes(e.status),'変更できないタスク状態です。');
@@ -94,35 +95,37 @@ export function step(state,event) {
     case 'deadline-confirm': {
       require(s.phase==='active'&&s.deadlineDraft&&s.deadlineDraft.from===s.due,'有効な変更案がありません。');
       s.deadlineHistory.push({...s.deadlineDraft,approvals:['accounting','manager']});s.due=s.deadlineDraft.to;s.deadlineDraft=null;
-      note(s,'納期変更の試用承認・反映 Day '+s.due,'manager');reply(s,'manager','変更案を確認しました。デモの納期を Day '+s.due+' に変更しました。');break;
+      note(s,'納期変更の試用承認・反映 Day '+s.due,'system');reply(s,'manager','了解しました。'+s.due+'日目を目安に進めましょう。');break;
     }
     case 'artifact': {
       require(s.phase==='active'&&(!s.artifact||latestReview(s)?.status==='changes')&&!s.acceptance,'成果物を更新できません。');
-      s.artifact++;note(s,'サンプル成果物 v'+s.artifact+' を準備','reviewer');break;
+      s.artifact++;note(s,'サンプル成果物 v'+s.artifact+' を準備','system');break;
     }
     case 'review-submit': {
       require(s.phase==='active'&&s.artifact>0&&!s.reviews.some(r=>r.version===s.artifact),'現在の版は提出できません。');
       s.reviews.push({version:s.artifact,status:'question',answer:null});
-      note(s,'v'+s.artifact+' のレビュー質問が届きました','reviewer');break;
+      note(s,'v'+s.artifact+' のレビュー質問が届きました','system');break;
     }
     case 'review-answer': {
       const r=latestReview(s);
       require(s.phase==='active'&&r?.status==='question'&&r.version===s.artifact&&['result-only','evidence'].includes(e.answer),'回答するレビューがありません。');
       r.answer=e.answer;r.status=e.answer==='evidence'?'approved':'changes';
-      note(s,'v'+r.version+(r.status==='approved'?' は試用承認':' に差し戻し'),'reviewer');break;
+      note(s,'v'+r.version+(r.status==='approved'?' は試用承認':' に差し戻し'),'system');break;
     }
     case 'accept': {
       require(canRequestAcceptance(s),'最新の版の試用レビューが必要です。');
       s.acceptance={version:s.artifact,approved:true,actors:['accounting','manager']};
-      note(s,'v'+s.artifact+' の試用受入・完了承認がそろいました','accounting');break;
+      reply(s,'accounting','店舗ごとの合計が確認できました。これなら集計が楽になりそうです。ありがとうございます！');
+      reply(s,'manager','経理の確認も取れました。お疲れさまでした。');
+      note(s,'v'+s.artifact+' の試用受入・完了承認がそろいました','system');break;
     }
     case 'complete': {
       require(canComplete(s),'対象版の受入と完了承認が必要です。');
-      s.phase='completed';note(s,'業務完了を確定しました','manager');break;
+      s.phase='completed';note(s,'業務完了を確定しました','system');break;
     }
     case 'reflect': {
       require(s.phase==='completed'&&!s.reflection&&['requirements','verification','communication'].includes(e.focus),'振り返りを記録できません。');
-      s.reflection=e.focus;note(s,'振り返りを記録しました','reviewer');break;
+      s.reflection=e.focus;note(s,'振り返りを記録しました','system');break;
     }
     default: throw new Error('未対応の操作です。');
   }

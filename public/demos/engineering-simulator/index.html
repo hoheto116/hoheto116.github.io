@@ -6,8 +6,8 @@
 <meta name="color-scheme" content="light">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>Engineering Simulator | 業務体験デモ</title>
-<link rel="stylesheet" href="./demo.css">
-<script type="module" src="./demo.mjs"></script>
+<link rel="stylesheet" href="./demo.css?v=es2">
+<script type="module" src="./demo.mjs?v=es2"></script>
 </head>
 <body>
 <header class="masthead">
@@ -26,10 +26,12 @@
   </nav>
   <main id="main">
     <header class="project-bar"><div><div class="eyebrow" id="view-name">ホーム</div><h1>月次の売上レポートを効率化</h1></div><div class="project-meta"><span id="due-label">Day 5</span><span id="phase-label" class="tag">相談中</span><button id="reset" class="quiet" type="button">リセット</button></div></header>
+    <aside id="system-hint" class="system-hint" aria-label="システムからの案内"></aside>
     <section id="screen" aria-label="業務画面"></section>
     <footer class="footnote">架空のデータ・固定応答だけで動作します。実AI・ファイル送信・正式採点はありません。再読み込みで初期化されます。</footer>
   </main>
 </div>
-<p id="notice" role="status" aria-live="polite" hidden></p>
+<div id="notifications" class="toast-stack" role="region" aria-label="通知"></div>
+<div id="notice-status" class="sr-only" role="status" aria-live="polite"></div>
 </body>
 </html>

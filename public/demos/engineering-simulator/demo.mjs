@@ -1,8 +1,10 @@
-import { PEOPLE, STAGES, QUESTIONS, INPUT_ROWS, OUTPUT_ROWS, TASK_TRANSITIONS, newDemo, hasQuestion, canPlan, latestReview, canRequestAcceptance, canComplete, summary, nextAction, step } from './model.mjs';
+import { PEOPLE, STAGES, QUESTIONS, INPUT_ROWS, OUTPUT_ROWS, TASK_TRANSITIONS, newDemo, hasQuestion, canPlan, latestReview, canRequestAcceptance, canComplete, summary, nextAction, step } from './model.mjs?v=es2';
 const $ = id => document.getElementById(id);
 const labels = {home:'ホーム',chat:'チャット',tasks:'タスク',work:'成果物',review:'提出・レビュー'};
 const taskLabels = {todo:'未着手',doing:'進行中',done:'完了'};
-let state = newDemo(), view='home', actor='accounting', panel='main', filter='all', noticeTimer;
+let state = newDemo(), view='home', actor='accounting', panel='main', filter='all';
+let pending=null, pendingTimer, unread={}, mentorSeen=new Set(), nextMentorAt=Date.now()+12000, lastMentorAt=0;
+const toastTimers=new Map();
 function el(tag,text,cls) {
   const e=document.createElement(tag);
   if(text!==undefined) e.textContent=text;
@@ -16,29 +18,122 @@ function button(text,action,{id,cls,disabled=false}={}) {
   if(id)b.id=id;b.addEventListener('click',action);return b;
 }
 function tagged(text,kind='') {return el('span',text,'tag '+kind);}
-function person(id) {return PEOPLE.find(p=>p.id===id);}
+function person(id) {return PEOPLE.find(p=>p.id===id)??{id:'system',name:'システム',role:'システム',initial:'S'};}
 function avatar(id) {const p=person(id);const a=el('span',p.initial,'avatar '+p.id);a.setAttribute('aria-hidden','true');return a;}
-function alertNote(message,error=false) {
-  clearTimeout(noticeTimer);const n=$('notice');n.textContent=message;n.className=error?'error':'';n.hidden=false;
-  noticeTimer=setTimeout(()=>{n.hidden=true;},3500);
+function clearToast(node) {clearTimeout(toastTimers.get(node));toastTimers.delete(node);node.remove();}
+function clearToasts(){for(const node of [...toastTimers.keys()])clearToast(node);$('notice-status').textContent='';}
+function toast(message,{kind='system',title='システム',target}={}) {
+  const root=$('notifications'), node=block('toast '+kind);
+  const content=block('toast-content',el('strong',title),el('p',message));
+  if(target)content.append(button('開く',()=>{clearToast(node);navigate(target.view,target);},{cls:'toast-open'}));
+  const close=button('×',()=>clearToast(node),{cls:'toast-close'});close.setAttribute('aria-label','通知を閉じる');
+  node.append(content,close);
+  while(root.children.length>=3)clearToast(root.firstElementChild);
+  root.append(node);$('notice-status').textContent=title+'：'+message;
+  toastTimers.set(node,setTimeout(()=>clearToast(node),target?7500:5500));
+}
+function alertNote(message,error=false) {toast(message,{kind:error?'error':'system',title:error?'操作できません':'システム'});}
+function conversationVisible(id) {return view==='chat'&&actor===id&&(panel==='main'||window.innerWidth>1200);}
+function notifyChat(id,text) {
+  if(!conversationVisible(id))unread[id]=(unread[id]??0)+1;
+  toast(text,{kind:'chat',title:person(id).name+' · '+person(id).role,target:{view:'chat',actor:id}});
 }
 function navigate(next,opts={}) {
   if(!labels[next])return;view=next;
   if(opts.actor)actor=opts.actor;
   panel=opts.panel??'main';
-  $('notice').hidden=true;render();window.scrollTo(0,0);
+  render();window.scrollTo(0,0);
+}
+function mentorHint(s) {
+  const r=latestReview(s);
+  if(s.phase==='completed')return s.reflection?null:['finished','お疲れさま。今回うまくいったことと、次回工夫したいことを振り返ってみよう。'];
+  if(s.phase==='discovery')return s.plan?['plan','関係者の認識がそろったら、合意した範囲を忘れずに記録しておこう。']:['discover','最初はすぐ実装しなくても大丈夫。相手の困りごとや、普段使っている資料から聞いてみると整理しやすいよ。'];
+  if(!s.artifact)return ['build','作業を始めたら、あとから結果が正しいと言えるように、確認の方法も考えてみよう。'];
+  if(!r||r.version!==s.artifact)return ['submit','一人で判断しきれないところは、作ったものを見せながら相談してね。'];
+  if(r.status==='question')return ['question','レビューは正解当てではないよ。なぜそう判断したか、自分の言葉で伝えてみよう。'];
+  if(r.status==='changes')return ['changes','指摘は品質を上げる機会だよ。何が不足していたか整理してから手を動かそう。'];
+  return ['delivery','技術的に問題がなくても、依頼者が使いやすいかどうかは別の視点だよ。最後まで確認しよう。'];
+}
+function mentorTick(){
+  if(pending||Date.now()<nextMentorAt||Date.now()-lastMentorAt<16000)return;
+  const hint=mentorHint(state);
+  if(!hint||mentorSeen.has(hint[0]))return;
+  mentorSeen.add(hint[0]);lastMentorAt=Date.now();nextMentorAt=lastMentorAt+20000;
+  state.messages.reviewer.push({sender:'actor',text:hint[1]});
+  state.events.unshift({label:'先輩エンジニアからメッセージ',actor:'reviewer'});
+  notifyChat('reviewer',hint[1]);refreshAsync();
+}
+function refreshAsync(){
+  // Not changing screens preserves any in-progress task/deadline selection.
+  updateBadges();
+  if(view==='chat'&&conversationVisible(actor)) {
+    const old=$('messages');if(old){old.replaceChildren(...messageNodes(actor));old.scrollTop=old.scrollHeight;}
+  }
+  if(view==='home'){const old=$('recent-events');if(old)old.replaceWith(recentEvents());}
+}
+function updateBadges(){
+  if(conversationVisible(actor))delete unread[actor];
+  const total=Object.values(unread).reduce((a,b)=>a+b,0);
+  const nav=document.querySelector('[data-view=chat]');
+  const prev=nav.querySelector('.unread');prev?.remove();
+  if(total)nav.append(unreadBadge(total));
+  for(const p of PEOPLE){
+    const b=$('actor-'+p.id);if(!b)continue;b.querySelector('.unread')?.remove();
+    if(unread[p.id])b.append(unreadBadge(unread[p.id]));
+  }
+}
+function unreadBadge(n){const b=el('span',String(n),'unread');b.setAttribute('aria-label','未読 '+n+'件');return b;}
+function pendingActors(event){
+  if(event.type==='ask')return [QUESTIONS.find(q=>q.id===event.id)?.actor].filter(Boolean);
+  if(event.type==='plan'||event.type==='accept')return ['accounting','manager'];
+  if(event.type==='deadline-confirm')return ['manager'];
+  return [];
+}
+function commit(event,options={}){
+  const previous=document.activeElement?.id, before=state, oldHint=mentorHint(state)?.[0];
+  state=step(state,event);
+  if(options.view)view=options.view;
+  if(options.panel)panel=options.panel;
+  if(options.actor)actor=options.actor;
+  for(const p of PEOPLE)for(const m of state.messages[p.id].slice(before.messages[p.id].length))if(m.sender==='actor')notifyChat(p.id,m.text);
+  const change=state.events[0]!==before.events[0]&&state.events.length>before.events.length;
+  if(event.type!=='ask'&&(change||options.message)) {
+    const message=change?state.events[0].label:options.message;
+    const next=nextAction(state);
+    toast(message,{target:next.view===view?undefined:next});
+  }
+  if(oldHint!==mentorHint(state)?.[0])nextMentorAt=Math.max(Date.now()+8000,lastMentorAt+16000);
+  render();
+  if(previous&&$(previous)&&!$(previous).disabled)$(previous).focus({preventScroll:true});
 }
 function dispatch(event,options={}) {
-  const previous = document.activeElement?.id;
+  if(pending){alertNote('返信を待っています。少しお待ちください。');return;}
   try {
-    state=step(state,event);
-    if(options.view)view=options.view;
-    if(options.panel)panel=options.panel;
-    if(options.actor)actor=options.actor;
+    const actors=pendingActors(event);
+    if(!actors.length){commit(event,options);return;}
+    step(state,event); // Validate without committing. Commit exactly once after delay.
+    const q=event.type==='ask'?QUESTIONS.find(q=>q.id===event.id):null;
+    pending={actors,event,q};
     render();
-    if(previous&&$(previous)&&!$(previous).disabled) $(previous).focus({preventScroll:true});
-    if(options.message)alertNote(options.message);
-  } catch(error) {alertNote(error.message,true);}
+    const delay=q?Math.min(2400,Math.max(1200,850+q.reply.length*15)):1800;
+    pendingTimer=setTimeout(()=>{
+      pending=null;
+      try{commit(event,options);}catch(error){render();alertNote(error.message,true);}
+    },delay);
+  }catch(error){alertNote(error.message,true);}
+}
+function typingBubble(id){
+  const dots=block('typing-dots',el('i'),el('i'),el('i'));dots.setAttribute('aria-hidden','true');
+  const bubble=block('bubble typing',el('strong',person(id).name),block('typing-row',dots,el('span','入力中…')));
+  bubble.setAttribute('aria-label',person(id).name+'が入力中');return bubble;
+}
+function messageNodes(id){
+  const p=person(id), nodes=state.messages[id].map(msg=>block('bubble'+(msg.sender==='you'?' you':''),el('strong',msg.sender==='you'?'あなた':p.name),el('span',msg.text)));
+  if(pending?.actors.includes(id)){
+    if(pending.q)nodes.push(block('bubble you',el('strong','あなた'),el('span',pending.q.label)));
+    nodes.push(typingBubble(id));
+  }
+  return nodes;
 }
 function progress(value,max) {const p=el('progress');p.max=max;p.value=value;p.setAttribute('aria-label',value+' / '+max+' 完了');return p;}
 function table(head,rows) {
@@ -49,7 +144,7 @@ function table(head,rows) {
 }
 function teamButton(id) {
   const p=person(id), b=button('',()=>navigate('chat',{actor:id}),{cls:'person-button'});
-  b.append(avatar(id),block('',el('strong',p.name),el('small',p.role+' / '+p.duty)));b.dataset.person=id;
+  b.append(avatar(id),block('',el('strong',p.name),el('small',p.role+' / '+p.duty)));b.dataset.person=id;if(unread[id])b.append(unreadBadge(unread[id]));
   return b;
 }
 function goNext() {const next=nextAction(state);navigate(next.view,next);}
@@ -59,6 +154,7 @@ function stageSummary() {
     return block('mini',el('strong',stage.label),el('small',done+' / '+stage.tasks.length+' 完了'),progress(done,stage.tasks.length));
   }));
 }
+function recentEvents(){const c=card(el('h2','最近の動き'),block('event-list',...state.events.slice(0,5).map(e=>block('event',avatar(e.actor),block('',el('small',person(e.actor).role),el('p',e.label))))));c.id='recent-events';return c;}
 function home(){
   const a=summary(state), next=nextAction(state);
   const intro=card(
@@ -68,11 +164,11 @@ function home(){
       block('metric',el('small','プロジェクト状態'),el('strong',a.phase)),
       block('metric',el('small','シナリオ納期'),el('strong','Day '+state.due)),
       block('metric',el('small','手動タスク進捗'),el('strong',state.phase==='discovery'?'開始前':a.done+' / '+a.total+' 件'),progress(a.done,a.total))),
-    block('next-box',el('div','次の行動','eyebrow'),el('strong',next.label),el('p',next.detail,'muted'),button(state.phase==='discovery'&&state.asked.length===0?'業務体験を始める':next.label,goNext,{id:'next-action',cls:'primary'})),
+    block('next-box',el('div','システムの案内','eyebrow'),el('strong',next.label),el('p',next.detail,'muted'),button(state.phase==='discovery'&&state.asked.length===0?'業務体験を始める':next.label,goNext,{id:'next-action',cls:'primary'})),
     stageSummary(),
     el('p','タスクの更新は任意の記録です。業務完了はレビューと受入で判定します。','muted')
   );intro.classList.add('intro-panel');
-  const events=card(el('h2','最近の動き'),block('event-list',...state.events.slice(0,5).map(e=>block('event',avatar(e.actor),block('',el('small',person(e.actor).role),el('p',e.label))))));
+  const events=recentEvents();
   const members=card(el('h2','プロジェクトのメンバー'),...PEOPLE.map(p=>teamButton(p.id)));
   return block('home-grid',block('stack',intro,events),block('stack',members,card(el('h2','体験できること'),el('p','ヒアリング → 開始合意 → 成果物の提出 → 対話レビュー → 納品・振り返り','muted'))));
 }
@@ -89,7 +185,7 @@ function details(){
     if(state.plan){
       plan.append(el('p','店舗別集計の開始案 v1','muted'),block('checklist',checkRow('経理の試用承認',true),checkRow('上司の試用承認',true)),button('開始を確定',()=>dispatch({type:'start'},{view:'tasks',message:'業務を開始しました。'}),{id:'confirm-start',cls:'wide'}));
     }else{
-      plan.append(el('p','確認事項をそろえてから開始案を提出します。','muted'),button('開始案 v1 を提出',()=>dispatch({type:'plan'},{message:'固定シナリオの両承認を記録しました。'}),{id:'submit-plan',disabled:!canPlan(state),cls:'wide'}));
+      plan.append(el('p','確認事項をそろえてから開始案を提出します。','muted'),button('開始案 v1 を提出',()=>dispatch({type:'plan'},{message:'固定シナリオの両承認を記録しました。'}),{id:'submit-plan',disabled:!canPlan(state)||!!pending,cls:'wide'}));
     }
   }else{plan.append(tagged('開始合意 v1 · 承認済み','good'),el('p','現在の納期：Day '+state.due,'muted'));}
   d.append(material,plan);
@@ -97,7 +193,7 @@ function details(){
     const deadline=el('section');deadline.append(el('h3','納期調整'));
     if(state.deadlineDraft){
       deadline.append(block('decision-box',el('strong','Day '+state.deadlineDraft.from+' → Day '+state.deadlineDraft.to),el('p',state.deadlineDraft.reason,'muted'),
-        button('内容を確認して申請',()=>dispatch({type:'deadline-confirm'},{message:'デモの両承認後、納期を更新しました。'}),{id:'confirm-deadline'}),
+        button('内容を確認して申請',()=>dispatch({type:'deadline-confirm'},{message:'デモの両承認後、納期を更新しました。'}),{id:'confirm-deadline',disabled:!!pending}),
         button('取り消す',()=>dispatch({type:'deadline-cancel'}),{id:'cancel-deadline',cls:'quiet'})));
     }else{
       const days=el('select');days.id='deadline-days';days.setAttribute('aria-label','希望日数');
@@ -125,10 +221,10 @@ function chat(){
   }
   const p=person(actor), messages=block('messages');
   messages.id='messages';messages.setAttribute('role','log');messages.setAttribute('aria-label','会話履歴');
-  for(const msg of state.messages[actor])messages.append(block('bubble'+(msg.sender==='you'?' you':''),el('strong',msg.sender==='you'?'あなた':p.name),el('span',msg.text)));
+  messages.append(...messageNodes(actor));
   const prompts=block('chips');
   for(const q of QUESTIONS.filter(q=>q.actor===actor&&!hasQuestion(state,q.id)&&state.phase!=='completed')){
-    prompts.append(button(q.label,()=>dispatch({type:'ask',id:q.id}),{id:'ask-'+q.id}));
+    prompts.append(button(q.label,()=>dispatch({type:'ask',id:q.id}),{id:'ask-'+q.id,disabled:!!pending}));
   }
   if(actor==='accounting'&&hasQuestion(state,'source'))prompts.append(button('業務資料を見る',()=>{panel='details';render();},{id:'open-material'}));
   if(state.phase==='active')prompts.append(button('納期調整を確認',()=>{panel='details';render();},{id:'open-deadline'}));
@@ -137,7 +233,7 @@ function chat(){
   if(state.phase==='discovery'&&next.actor&&next.actor!==actor)prompts.append(button(person(next.actor).role+'と相談する',()=>{actor=next.actor;panel='main';render();},{id:'next-contact'}));
   if(state.phase==='discovery'&&canPlan(state))prompts.append(button('開始合意を確認',()=>{panel='details';render();},{id:'open-plan'}));
   const conversation=block('panel conversation',block('chat-heading',avatar(actor),block('',el('h2',p.name+'（'+p.role+'）'),el('small',p.duty))),messages,
-    block('actions-box',el('p',prompts.children.length?'質問や次の操作を選んで会話を進めます。':'この会話に新しい質問はありません。'),prompts));
+    block('actions-box',el('p',pending?.actors.includes(actor)?'相手が返信を入力しています…':prompts.children.length?'質問や次の操作を選んで会話を進めます。':'この会話に新しい質問はありません。'),prompts));
   conversation.id='conversation';
   const grid=block('chat-grid',people,conversation,details());grid.dataset.panel=panel;
   return block('',tab,grid);
@@ -198,7 +294,7 @@ function reviewView(){
       active.append(block('decision-box',el('strong','修正の依頼'),el('p','結果だけでは検証根拠が十分に伝わりません。明細との照合や例外の確認を説明しましょう。')),button('成果物の修正版を準備',()=>navigate('work'),{id:'revise-review'}));
     }else{
       active.append(block('success-box',el('strong','試用レビューの承認'),el('p','照合と例外確認の説明が含まれる回答例を選択しました。')));
-      if(canRequestAcceptance(state))active.append(button('業務受入を依頼する',()=>dispatch({type:'accept'},{message:'対象版の試用受入・完了承認を記録しました。'}),{id:'request-accept'}));
+      if(canRequestAcceptance(state))active.append(button('業務受入を依頼する',()=>dispatch({type:'accept'},{message:'対象版の試用受入・完了承認を記録しました。'}),{id:'request-accept',disabled:!!pending}));
     }
     main.append(active);
   }
@@ -219,16 +315,31 @@ function reviewView(){
   for(const x of [...state.reviews].reverse())history.append(block('review-card',block('title-row',el('h3','成果物 v'+x.version),tagged(x.status==='question'?'回答待ち':x.status==='changes'?'差し戻し':'試用承認',x.status==='changes'?'warn':x.status==='approved'?'good':'')),el('p',x.answer?x.answer==='evidence'?'明細との照合・入力例外の説明':'結果のみの確認':'未回答','muted')));
   return block('two-cols',main,history);
 }
+function showSystemHint(){
+  const next=nextAction(state), hint=$('system-hint');
+  hint.hidden=view==='home'||!!state.reflection;
+  const label=el('strong',pending?'返信を待っています':next.label);
+  const copy=block('hint-copy',el('small','システムからのヒント'),label);
+  if(!pending)copy.append(el('span',next.detail));
+  hint.replaceChildren(el('span','✦','hint-icon'),copy);
+  if(!pending&&(view!==next.view||(next.actor&&actor!==next.actor)||(next.panel&&panel!==next.panel)))hint.append(button('確認する',goNext,{cls:'hint-link'}));
+  const id=pending?null:state.phase==='discovery'?(state.plan?'confirm-start':canPlan(state)?'submit-plan':null):state.phase==='completed'&&!state.reflection?'reflect-requirements':!state.artifact?'prepare-artifact':!latestReview(state)||latestReview(state).version!==state.artifact?'submit-review':latestReview(state).status==='changes'?'prepare-artifact':latestReview(state).status==='approved'?(state.acceptance?'complete':'request-accept'):null;
+  // Only indicate the next navigation/action, never the answer to a review question.
+  if(id&&id!=='reflect-requirements')$(id)?.classList.add('hint-target');
+  if(!pending&&next.view!==view)document.querySelector('[data-view='+next.view+']')?.classList.add('hint-nav');
+}
 function render(){
   $('view-name').textContent=labels[view];
   $('due-label').textContent='納期 Day '+state.due;
   $('phase-label').textContent=summary(state).phase;
   $('phase-label').className='tag'+(state.phase==='completed'?' good':'');
-  for(const b of document.querySelectorAll('[data-view]'))b.setAttribute('aria-pressed',String(b.dataset.view===view));
+  for(const b of document.querySelectorAll('[data-view]')){b.setAttribute('aria-pressed',String(b.dataset.view===view));b.classList.remove('hint-nav');}
   const pages={home,chat,tasks:taskView,work:workView,review:reviewView};
   $('screen').replaceChildren(pages[view]());
   if(view==='chat'){const m=$('messages');m.scrollTop=m.scrollHeight;}
+  showSystemHint();updateBadges();
 }
 for(const b of document.querySelectorAll('[data-view]'))b.addEventListener('click',()=>navigate(b.dataset.view));
-$('reset').addEventListener('click',()=>{state=newDemo();actor='accounting';filter='all';navigate('home');alertNote('体験デモを初期化しました。');});
+$('reset').addEventListener('click',()=>{clearTimeout(pendingTimer);pending=null;clearToasts();unread={};mentorSeen.clear();nextMentorAt=Date.now()+12000;lastMentorAt=0;state=newDemo();actor='accounting';filter='all';navigate('home');alertNote('体験デモを初期化しました。');});
 render();
+setInterval(mentorTick,1000);

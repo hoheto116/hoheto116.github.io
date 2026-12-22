@@ -6,7 +6,7 @@ export const metadata: Metadata = {
   description: '仮想企業で、要件ヒアリング・計画・レビュー・納品を体験する学習プロダクト。',
 };
 
-const demo = '/demos/engineering-simulator/index.html?v=0628709';
+const demo = '/demos/engineering-simulator/index.html?v=es2';
 const screens = '/images/engineering-simulator/';
 
 export default function EngineeringSimulatorPage() {
@@ -17,20 +17,20 @@ export default function EngineeringSimulatorPage() {
       <p>曖昧な業務依頼を受け、関係者と要件を確認し、計画・検証・レビュー・納品まで進める。仮想企業の新人エンジニアとして、課題解決の一連の流れを練習する学習プロダクトです。</p>
       <div className="detail-demo">
         <a className="feature-primary" href={demo}>業務体験デモを始める</a>
-        <p>ログイン不要。架空の店舗売上集計を題材にした短縮デモです。選択式の固定応答で相談・レビュー・納品を体験できます。実AI・コード実行・ファイル送信・正式採点はありません。操作記録は再読み込みで消えます。</p>
+        <p>ログイン不要。架空の店舗売上集計を題材にした短縮デモです。選択式の固定応答で相談・レビュー・納品を体験できます。返信の入力中表示、先輩からの助言、システム通知で業務の進行を案内します。実AI・コード実行・ファイル送信・正式採点はありません。操作記録は再読み込みで消えます。</p>
         <figure style={{margin:0}}>
-          <img src={screens+'demo-chat.png?v=0628709'} width={1440} height={1000} alt="業務担当者とのチャット、架空の売上明細と開始合意の確認画面"/>
+          <img src={screens+'demo-chat.png?v=es2'} width={1440} height={1000} alt="業務担当者とのチャット、架空の売上明細と開始合意の確認画面"/>
           <figcaption>PCの体験デモ — 相談相手、会話、業務資料・合意を同じワークスペースに表示。</figcaption>
         </figure>
       </div>
       <div className="screen-grid" aria-label="PCとスマートフォンでのデモ画面">
         <figure>
-          <img src={screens+'demo-tasks.png?v=0628709'} width={1440} height={1000} style={{width:'100%',height:'auto'}} alt="4段階に分けた8件のタスクと手動進捗を表示するデモ"/>
+          <img src={screens+'demo-tasks.png?v=es2'} width={1440} height={1000} style={{width:'100%',height:'auto'}} alt="4段階に分けた8件のタスクと手動進捗を表示するデモ"/>
           <figcaption>タスク管理 — 進捗は自分で更新し、業務完了とは分けて管理。</figcaption>
         </figure>
         <figure style={{maxWidth:240,marginInline:'auto'}}>
-          <img src={screens+'demo-mobile.png?v=0628709'} width={390} height={844} style={{width:'100%',height:'auto'}} alt="スマートフォン相当の画面でチャットの質問を選択するデモ"/>
-          <figcaption>スマートフォン — 相談相手・会話・資料を切り替えられる。</figcaption>
+          <img src={screens+'demo-mobile.png?v=es2'} width={390} height={844} style={{width:'100%',height:'auto'}} alt="スマートフォン相当のタスク画面に先輩エンジニアからのメッセージが届くデモ"/>
+          <figcaption>スマートフォン — 作業中も先輩からの助言やシステム通知が届く。</figcaption>
         </figure>
       </div>
     </section>
@@ -63,7 +63,7 @@ export default function EngineeringSimulatorPage() {
       </div>
       <h2>実装・検証と今後の構想</h2>
       <p>製品本体では、ローカル環境での相談・手動進捗、提出版の管理、試用レビュー、納期調整、受入・完了、試用評価の実装と検証を進めています。実運用サービスとしては未公開です。</p>
-      <p>ブラウザー向けの独立デモでは、PCとスマートフォン相当の画面で状態遷移・再提出・完了・リセットを検証済みです。実機全般での動作を保証するものではありません。</p>
+      <p>ブラウザー向けの独立デモでは、PCとスマートフォン相当（320・390px）の画面で返信待ち、通知、状態遷移・再提出・完了・リセットを検証済みです。実機全般での動作を保証するものではありません。</p>
       <p>将来的には、AIによる文脈に応じた応答、正式な評価方法、学習環境の認証・保管、費用管理、学習者による試行を検討します。これらは公開デモの機能ではありません。</p>
       <h3>技術構成</h3>
       <p>製品のローカル試用：Node.js / SQLite。公開デモ：HTML / CSS / JavaScript（独立した状態遷移モデル、外部サービス接続なし）。</p>

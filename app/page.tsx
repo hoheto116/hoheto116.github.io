@@ -23,13 +23,13 @@ export default function Home(){return <main className="portfolio-home">
       </article>
       <article className="home-work-card" data-product="engineering-simulator">
         <Link href="/works/engineering-simulator/" className="work-cover" aria-label="Engineering Simulatorの作品詳細">
-          <img src="/images/engineering-simulator/demo-chat.png?v=0628709" alt="架空の業務依頼について経理担当と相談し、資料を確認するEngineering Simulatorのデモ" width={1440} height={1000}/>
+          <img src="/images/engineering-simulator/demo-chat.png?v=es2" alt="架空の業務依頼について経理担当と相談し、資料を確認するEngineering Simulatorのデモ" width={1440} height={1000}/>
         </Link>
         <div className="work-card-copy">
           <p className="eyebrow">体験デモ公開 · 本体開発中</p>
           <h3>Engineering Simulator</h3>
           <p>仮想企業で、要件ヒアリングから計画・レビュー・納品まで。実務に近い判断と対話を体験する。</p>
-          <div className="work-card-actions"><a className="feature-primary" href="/demos/engineering-simulator/index.html?v=0628709">業務体験デモ</a><Link href="/works/engineering-simulator/">作品詳細</Link></div>
+          <div className="work-card-actions"><a className="feature-primary" href="/demos/engineering-simulator/index.html?v=es2">業務体験デモ</a><Link href="/works/engineering-simulator/">作品詳細</Link></div>
           <small>架空の業務 · 固定応答 · 実AI・正式採点なし</small>
         </div>
       </article>
