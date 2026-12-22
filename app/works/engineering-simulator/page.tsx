@@ -6,7 +6,7 @@ export const metadata: Metadata = {
   description: '仮想企業で、要件ヒアリング・計画・レビュー・納品を体験する学習プロダクト。',
 };
 
-const demo = '/demos/engineering-simulator/index.html?v=es2';
+const demo = '/demos/engineering-simulator/index.html?v=es3';
 const screens = '/images/engineering-simulator/';
 
 export default function EngineeringSimulatorPage() {

@@ -29,7 +29,7 @@ export default function Home(){return <main className="portfolio-home">
           <p className="eyebrow">体験デモ公開 · 本体開発中</p>
           <h3>Engineering Simulator</h3>
           <p>仮想企業で、要件ヒアリングから計画・レビュー・納品まで。実務に近い判断と対話を体験する。</p>
-          <div className="work-card-actions"><a className="feature-primary" href="/demos/engineering-simulator/index.html?v=es2">業務体験デモ</a><Link href="/works/engineering-simulator/">作品詳細</Link></div>
+          <div className="work-card-actions"><a className="feature-primary" href="/demos/engineering-simulator/index.html?v=es3">業務体験デモ</a><Link href="/works/engineering-simulator/">作品詳細</Link></div>
           <small>架空の業務 · 固定応答 · 実AI・正式採点なし</small>
         </div>
       </article>

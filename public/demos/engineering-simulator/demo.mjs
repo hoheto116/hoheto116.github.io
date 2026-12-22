@@ -22,8 +22,9 @@ function person(id) {return PEOPLE.find(p=>p.id===id)??{id:'system',name:'シス
 function avatar(id) {const p=person(id);const a=el('span',p.initial,'avatar '+p.id);a.setAttribute('aria-hidden','true');return a;}
 function clearToast(node) {clearTimeout(toastTimers.get(node));toastTimers.delete(node);node.remove();}
 function clearToasts(){for(const node of [...toastTimers.keys()])clearToast(node);$('notice-status').textContent='';}
-function toast(message,{kind='system',title='システム',target}={}) {
+function toast(message,{kind='system',title='システム',target,senderId}={}) {
   const root=$('notifications'), node=block('toast '+kind);
+  if(senderId)node.dataset.sender=senderId;
   const content=block('toast-content',el('strong',title),el('p',message));
   if(target)content.append(button('開く',()=>{clearToast(node);navigate(target.view,target);},{cls:'toast-open'}));
   const close=button('×',()=>clearToast(node),{cls:'toast-close'});close.setAttribute('aria-label','通知を閉じる');
@@ -35,8 +36,9 @@ function toast(message,{kind='system',title='システム',target}={}) {
 function alertNote(message,error=false) {toast(message,{kind:error?'error':'system',title:error?'操作できません':'システム'});}
 function conversationVisible(id) {return view==='chat'&&actor===id&&(panel==='main'||window.innerWidth>1200);}
 function notifyChat(id,text) {
-  if(!conversationVisible(id))unread[id]=(unread[id]??0)+1;
-  toast(text,{kind:'chat',title:person(id).name+' · '+person(id).role,target:{view:'chat',actor:id}});
+  if(conversationVisible(id))return;
+  unread[id]=(unread[id]??0)+1;
+  toast(text,{kind:'chat',senderId:id,title:person(id).name+' · '+person(id).role,target:{view:'chat',actor:id}});
 }
 function navigate(next,opts={}) {
   if(!labels[next])return;view=next;
@@ -72,7 +74,10 @@ function refreshAsync(){
   if(view==='home'){const old=$('recent-events');if(old)old.replaceWith(recentEvents());}
 }
 function updateBadges(){
-  if(conversationVisible(actor))delete unread[actor];
+  if(conversationVisible(actor)){
+    delete unread[actor];
+    for(const node of [...toastTimers.keys()])if(node.dataset.sender===actor)clearToast(node);
+  }
   const total=Object.values(unread).reduce((a,b)=>a+b,0);
   const nav=document.querySelector('[data-view=chat]');
   const prev=nav.querySelector('.unread');prev?.remove();
@@ -342,4 +347,5 @@ function render(){
 for(const b of document.querySelectorAll('[data-view]'))b.addEventListener('click',()=>navigate(b.dataset.view));
 $('reset').addEventListener('click',()=>{clearTimeout(pendingTimer);pending=null;clearToasts();unread={};mentorSeen.clear();nextMentorAt=Date.now()+12000;lastMentorAt=0;state=newDemo();actor='accounting';filter='all';navigate('home');alertNote('体験デモを初期化しました。');});
 render();
+window.addEventListener('resize',updateBadges);
 setInterval(mentorTick,1000);
