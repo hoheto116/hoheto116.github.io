@@ -45,6 +45,18 @@ export default function Home(){return <main className="portfolio-home">
           <small>架空データによる静的再現 · 本番非接続</small>
         </div>
       </article>
+      <article className="home-work-card" data-product="adaptive-workspace">
+        <Link href="/works/adaptive-workspace/" className="work-cover" aria-label="Adaptive Workspaceの作品詳細">
+          <img src="/images/adaptive-workspace/demo-studio.png?v=aw1" alt="目的に応じて受注一覧と在庫照会を組み合わせるAdaptive Workspaceの構成スタジオ" width={1440} height={1000}/>
+        </Link>
+        <div className="work-card-copy">
+          <p className="eyebrow">操作デモ公開 · 本体PoC</p>
+          <h3>Adaptive Workspace</h3>
+          <p>業務目的から登録済みの機能と入出力を組み合わせ、画面構成・データ連携を体験する汎用業務UIフレームワーク。</p>
+          <div className="work-card-actions"><a className="feature-primary" href="/demos/adaptive-workspace/index.html?v=aw1">UI構成デモを体験</a><Link href="/works/adaptive-workspace/">作品詳細</Link></div>
+          <small>架空データ · ルールベース提案 · 実AI非接続</small>
+        </div>
+      </article>
       <article className="home-work-card" data-product="life-canvas">
         <Link href="/works/life-canvas/" className="work-cover" aria-label="Life Canvasの作品詳細">
           <img src="/images/life-canvas/demo-cover.jpg?v=8bb0984" alt="理想の書斎づくりに必要な家具と資金計画を表示したLife Canvasのコンセプトデモ" width={1120} height={720}/>

@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="業務の目的から登録済みの機能を組み合わせ、架空データで操作するAdaptive Workspaceの体験デモ。">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Adaptive Workspace | 体験デモ</title>
+<link rel="stylesheet" href="./demo.css?v=aw1">
+<script type="module" src="./demo.mjs?v=aw1"></script>
+</head>
+<body>
+<header class="header">
+  <div class="brand"><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span><div>Adaptive Workspace<small>UI Studio</small></div></div>
+  <div class="header-actions"><span class="demo-tag">合成データ</span><button id="reset" class="quiet" type="button">初期化</button><a href="../../works/adaptive-workspace/">作品詳細 ↗</a></div>
+</header>
+<main>
+  <section class="intro">
+    <div><h1>業務に合わせて、UIを構成する。</h1><p>目的から画面を組み立て、データ連携まで体験。</p></div>
+    <label class="role-label" for="role">デモロール<select id="role"><option value="reviewer">レビュー担当者</option><option value="employee">一般従業員</option></select></label>
+  </section>
+  <section class="workspace" aria-label="UI構成と業務体験">
+    <aside class="builder">
+      <div class="builder-head"><h2>構成スタジオ</h2><span id="catalog-count" class="pill"></span></div>
+      <div class="goal-panel">
+        <div class="section-head"><h3>業務目的を選ぶ</h3><span class="rule-pill">ルールベース</span></div>
+        <div id="goals" class="goals"></div>
+        <button id="generate" class="primary wide" type="button">画面案を作る</button>
+        <div id="proposal-info" hidden></div>
+      </div>
+      <button id="settings-toggle" class="settings-toggle" type="button" aria-expanded="false" aria-controls="configuration">機能の配置・接続を調整</button>
+      <section id="configuration" class="configuration">
+        <h3>機能の配置</h3><div id="slots"></div>
+        <h3>入出力の接続</h3><div id="wires"></div>
+      </section>
+    </aside>
+    <section class="stage" aria-label="プレビューと業務画面">
+      <div class="stage-head">
+        <div class="tabs" role="group" aria-label="表示画面"><button id="design-tab" type="button" aria-pressed="true">画面プレビュー</button><button id="run-tab" type="button" aria-pressed="false">業務を体験</button><button id="json-tab" type="button" aria-pressed="false">構成JSON</button></div>
+        <div class="stage-progress"><span id="state-label" class="pill"></span><button id="save" class="primary" type="button">保存して体験</button></div>
+      </div>
+      <div id="status" role="status"></div>
+      <div id="stage-content" class="stage-content"></div>
+    </section>
+  </section>
+  <footer>公開用の独立した短縮デモです。実AI・本番接続・実認証はありません。操作内容と保存版はブラウザーのメモリー内だけに保持され、再読み込みで消えます。</footer>
+</main>
+</body>
+</html>
