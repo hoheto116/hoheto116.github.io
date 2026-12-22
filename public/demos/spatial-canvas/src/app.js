@@ -1,5 +1,5 @@
 import { normalizeFloorPlan, occupiedComponents, validateFloorPlan, validateLayout, chairSlide, floorCovering } from './domain/geometry.js?v=616ff2b';
-import { bodyConfig, clearance, DEFAULT_BODY, DEFAULT_ORBIT, findWalkStart, invertOrbitFloor, normalizeCamera, projectOrbit, walkStep, walkVector, walkWorld, joystickVector, walkKeyVector, steerStep, poseOption, thirdPersonCamera } from './domain/walkthrough.js?v=616ff2b';
+import { bodyConfig, clearance, DEFAULT_BODY, DEFAULT_ORBIT, findWalkStart, invertOrbitFloor, normalizeCamera, projectOrbit, walkStep, walkVector, walkWorld, joystickVector, walkKeyVector, fpsPadStep, poseOption, thirdPersonCamera } from './domain/walkthrough.js?v=req24-20261222';
 import { componentBox, perspectiveMarkup, roomWallFaces } from './render/walkthrough-3d.js?v=616ff2b';
 import { walkMinimap } from './render/walk-minimap.js';
 import { prepareRevisionedWorkspace } from './domain/revisions.js';
@@ -50,7 +50,7 @@ let canvasPan = { x: 0, y: 0 };
 let orbit = {...DEFAULT_ORBIT};
 let focusView = false;
 let avatar = null, walkTrail = [], walkPlacing = false, walkBlocked = null;
-let walkPose=null, walkPerspective='fps', stickAnchor=null;
+let walkPose=null, walkPerspective='fps';
 let walkBody = {...DEFAULT_BODY}, trailVisible = true;
 let walkTimer = null;
 const FPS_KEYS=new Set(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight']);
@@ -587,11 +587,11 @@ function fpsTick(){
   applyFpsInput(forward,right,elapsed);
 }
 function applyFpsInput(forward,right,elapsed){
-  if(stickAnchor!==null&&Math.hypot(fpsStick.forward,fpsStick.right)>0){
-    const next=steerStep(avatar.yaw,stickAnchor,fpsStick,elapsed/1000);
+  if(Math.hypot(fpsStick.forward,fpsStick.right)>0){
+    const next=fpsPadStep(avatar.yaw,fpsStick,elapsed/1000);
     avatar.yaw=next.yaw;
-    if(next.forward)movePerson(next.forward,0,FPS_SPEED*elapsed/1000);
-    else refreshScene();
+    if(next.forward||next.right)movePerson(next.forward,next.right,FPS_SPEED*elapsed/1000);
+    else {walkBlocked=null;refreshScene();}
   }else movePerson(forward,right,FPS_SPEED*elapsed/1000);
 }
 function updateFpsMotion(immediate=false){
@@ -602,14 +602,14 @@ function updateFpsMotion(immediate=false){
 }
 function stopWalkHold(){
   stopButtonHold();fpsKeys.clear();stopFpsTimer();
-  cancelFpsStick?.();fpsStick={forward:0,right:0};stickAnchor=null;
+  cancelFpsStick?.();fpsStick={forward:0,right:0};
 }
 function releaseMouseLook(){
   if(document.pointerLockElement===lockedLook&&lockedLook)document.exitPointerLock?.();
 }
 function lookBy(dx,dy){
   if(!fpsReady()||!Number.isFinite(dx)||!Number.isFinite(dy))return;
-  avatar.yaw+=dx*.008;if(stickAnchor!==null)stickAnchor+=dx*.008;
+  avatar.yaw+=dx*.008;
   const limit=walkPose&&walkPose.kind!=='sit'?Math.PI*.48:Math.PI/4;
   avatar.pitch=Math.max(-limit,Math.min(limit,avatar.pitch-dy*.006));refreshScene();
 }
@@ -618,7 +618,7 @@ function bindFpsControls(){
   if(stick&&knob){
     let pointer=null;
     const reset=()=>{
-      const id=pointer;pointer=null;fpsStick={forward:0,right:0};stickAnchor=null;
+      const id=pointer;pointer=null;fpsStick={forward:0,right:0};
       knob.style.transform='translate(-50%,-50%)';stick.classList.remove('joystick-active');
       if(id!==null&&stick.hasPointerCapture(id))stick.releasePointerCapture(id);
       updateFpsMotion();
@@ -630,8 +630,6 @@ function bindFpsControls(){
       const previous=fpsStick;fpsStick=joystickVector(dx,dy,radius);
       knob.style.transform='translate(-50%,-50%) translate('+dx*scale+'px,'+dy*scale+'px)';
       const first=!previous.forward&&!previous.right;
-      if(first&&(fpsStick.forward||fpsStick.right))stickAnchor=avatar.yaw;
-      if(!fpsStick.forward&&!fpsStick.right)stickAnchor=null;
       updateFpsMotion(first);
     };
     stick.addEventListener('pointerdown',e=>{
@@ -695,7 +693,7 @@ function walkerIcon(){
   return `<svg class="person-mascot" viewBox="0 0 40 44" aria-hidden="true"><g class="mascot-limbs" stroke="#34554a" stroke-width="5.5" stroke-linecap="round" fill="none"><path class="mascot-left-arm" d="M15 19L7 26"/><path class="mascot-right-arm" d="M25 19L33 26"/><path class="mascot-left-leg" d="M17 30L13 39"/><path class="mascot-right-leg" d="M23 30L27 39"/></g><rect x="13" y="15" width="14" height="17" rx="5" fill="#548570"/><rect x="13" y="4" width="14" height="13" rx="5" fill="#edbd97" stroke="#34554a" stroke-width="1.2"/><path d="M13 9Q13 2 21 3Q27 3 27 9Z" fill="#34554a"/><circle cx="17.5" cy="11.5" r=".9" fill="#34554a"/><circle cx="23" cy="11.5" r=".9" fill="#34554a"/></svg>`;
 }
 function walkMoveMarkup(){
-  if(view==='walk')return `<div class="walk-stick-group"><div id="walk-joystick" class="walk-joystick" aria-label="方向転換ジョイスティック（全方向）" role="group"><span class="joystick-guide joystick-up" aria-hidden="true">▲</span><span class="joystick-guide joystick-left" aria-hidden="true">◀</span><span class="joystick-guide joystick-right" aria-hidden="true">▶</span><span class="joystick-guide joystick-down" aria-hidden="true">▼</span><span class="joystick-knob" aria-hidden="true"></span></div><small>向き・移動</small></div>`;
+  if(view==='walk')return `<div class="walk-stick-group"><div id="walk-joystick" class="walk-joystick" aria-label="3Dパッド（前後移動・左右旋回）" role="group"><span class="joystick-guide joystick-up" aria-hidden="true">▲</span><span class="joystick-guide joystick-left" aria-hidden="true">↶</span><span class="joystick-guide joystick-right" aria-hidden="true">↷</span><span class="joystick-guide joystick-down" aria-hidden="true">▼</span><span class="joystick-knob" aria-hidden="true"></span></div><small>前後移動・左右旋回</small></div>`;
   return `<div class="walk-pad" aria-label="人物の移動"><button data-walk-dir="forward" class="walk-forward" aria-label="前進">↑</button><button data-walk-dir="left" aria-label="左へ移動">←</button><button data-walk-dir="back" aria-label="後退">↓</button><button data-walk-dir="right" aria-label="右へ移動">→</button></div>`;
 }
 function walkHud(){

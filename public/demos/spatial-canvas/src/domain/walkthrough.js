@@ -105,15 +105,18 @@ export function walkKeyVector(keys){
   return {forward:has('KeyW','ArrowUp')-has('KeyS','ArrowDown'),right:has('KeyD','ArrowRight')-has('KeyA','ArrowLeft')};
 }
 
-// The heading reference stays fixed for one deflection: holding down
-// turns around once instead of continuously rotating or walking backwards.
-export function steerStep(yaw,anchor,input,seconds){
-  const magnitude=Math.min(1,Math.hypot(input.forward,input.right));
-  if(!magnitude)return {yaw,forward:0};
-  const target=anchor+Math.atan2(input.right,input.forward);
-  const delta=Math.atan2(Math.sin(target-yaw),Math.cos(target-yaw));
-  const maxTurn=12*seconds;
-  return Math.abs(delta)<=maxTurn?{yaw:yaw+delta,forward:magnitude}:{yaw:yaw+Math.sign(delta)*maxTurn,forward:0};
+// T24: relative translation around the fore/aft axes; held lateral input turns in place.
+export const FPS_PAD_MOVE_ANGLE = 55 * Math.PI / 180;
+export const FPS_PAD_TURN_RATE = 120 * Math.PI / 180;
+export function fpsPadStep(yaw,input,seconds){
+  const {forward,right}=input;
+  if(![yaw,forward,right,seconds].every(Number.isFinite)||seconds<0)return {yaw,forward:0,right:0};
+  const magnitude=Math.hypot(forward,right);
+  if(!magnitude)return {yaw,forward:0,right:0};
+  const scale=Math.max(1,magnitude);
+  const angle=Math.atan2(Math.abs(right),Math.abs(forward));
+  if(angle<=FPS_PAD_MOVE_ANGLE)return {yaw,forward:forward/scale,right:right/scale};
+  return {yaw:yaw+right/scale*FPS_PAD_TURN_RATE*seconds,forward:0,right:0};
 }
 const distance=(a,b)=>Math.hypot(a.xMm-b.xMm,a.zMm-b.zMm);
 const offset=(slot,x,z)=>{const a=(slot.pose.yawMilliDeg||0)*Math.PI/180000;return {xMm:Math.round(slot.pose.xMm+x*Math.cos(a)+z*Math.sin(a)),zMm:Math.round(slot.pose.zMm-x*Math.sin(a)+z*Math.cos(a))};};

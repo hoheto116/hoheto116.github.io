@@ -471,3 +471,6 @@ body.walk-mode-active>.demo-banner{display:none}
  .walk-screen .walk-look-hint{grid-column:1/-1}
  .walk-screen .walk-action,.walk-screen #walk-perspective{min-height:36px}
 }
+
+/* REQ-24: curved arrows distinguish rotation from translation. */
+.joystick-left,.joystick-right{font-size:15px;font-weight:700}

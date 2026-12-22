@@ -1,6 +1,6 @@
 import Link from 'next/link';
 
-const demo = '/demos/spatial-canvas/index.html?v=616ff2b';
+const demo = '/demos/spatial-canvas/index.html?v=req24-20261222';
 
 export default function SpatialCanvasPage() {
   return <main>
@@ -39,21 +39,21 @@ export default function SpatialCanvasPage() {
         </figure>
       </div>
       <h2>2Dの動線確認と人物目線</h2>
-      <p>右上の人型を床面へドラッグすると、3D歩行専用画面が開きます。動線画面は上部の表示切替・終了、中央のキャンバス、下部の操作領域を分離。2Dでは人型の経路を確認し、3D目線ではミニマップで現在位置・向きを確認しながら室内を歩けます。スマートフォンではスティックを倒した方向に向き直ってから前進します。長押しで同じ方向に進み、もう一方の指で画面をスワイプして見回せます。PCではWASDの同時押しとマウス視点で移動・見回しができます。身体幅・身長・目線の高さを設定でき、人物は家具や購入予算には加算されません。</p>
+      <p>右上の人型を床面へドラッグすると、3D歩行専用画面が開きます。動線画面は上部の表示切替・終了、中央のキャンバス、下部の操作領域を分離。2Dでは人型の経路を確認し、3D目線ではミニマップで現在位置・向きを確認しながら室内を歩けます。スマートフォンではパッドの前後で前進・後退し、前後寄りの斜めでは向きを保って移動します。左右寄りの入力は押している間その場で旋回します。もう一方の指で画面をスワイプして見回せます。PCではWASDの同時押しとマウス視点で移動・見回しができます。身体幅・身長・目線の高さを設定でき、人物は家具や購入予算には加算されません。</p>
       <div className="screen-grid" aria-label="人物を移動する操作例">
         <figure style={{ maxWidth: 300, marginInline: 'auto' }}>
           <img src="/images/spatial-canvas/demo-mobile-walk-2d.jpg?v=3f80d1f" alt="スマートフォンの歩行専用2D画面と独立した移動操作領域" width={390} height={844} style={{ width: '100%', height: 'auto' }} />
           <figcaption>2D動線 — 上部の間取りを遮らず、下部の操作領域で歩く。</figcaption>
         </figure>
         <figure style={{ maxWidth: 300, marginInline: 'auto' }}>
-          <img src="/images/spatial-canvas/demo-mobile-walk-fps.jpg?v=616ff2b" alt="人物目線の簡易3D画面、左下の移動スティックと右下のミニマップ" width={390} height={844} style={{ width: '100%', height: 'auto' }} />
-          <figcaption>FPS — 方向転換式パッド、アクション、目線切替、ミニマップ。</figcaption>
+          <img src="/images/spatial-canvas/demo-mobile-walk-fps.jpg?v=req24-20261222" alt="人物目線の簡易3D画面、左下の移動スティックと右下のミニマップ" width={390} height={844} style={{ width: '100%', height: 'auto' }} />
+          <figcaption>FPS — 前後移動・左右旋回パッド、アクション、目線切替、ミニマップ。</figcaption>
         </figure>
       </div>
       <h2>部屋の中で暮らす体験</h2>
       <p>目線切替でFPSとTPS（三人称）を選べます。椅子・ベッドに近づくと座る・寝るアクション、空いた床では寝転ぶアクションを実行できます。立つまで移動を止め、配置案には影響しません。TPSカメラが壁などに干渉する狭い位置はFPSに戻ります。</p>
       <div className="screen-grid" aria-label="三人称と姿勢の体験例">
-        <figure style={{maxWidth:300,marginInline:'auto'}}><img src="/images/spatial-canvas/demo-mobile-tps.jpg?v=616ff2b" alt="人物の後ろから部屋を確認する三人称表示" width={390} height={844} style={{width:'100%',height:'auto'}}/><figcaption>TPS — 人物と家具の位置関係を確認。</figcaption></figure>
+        <figure style={{maxWidth:300,marginInline:'auto'}}><img src="/images/spatial-canvas/demo-mobile-tps.jpg?v=req24-20261222" alt="人物の後ろから部屋を確認する三人称表示" width={390} height={844} style={{width:'100%',height:'auto'}}/><figcaption>TPS — 人物と家具の位置関係を確認。</figcaption></figure>
         <figure><img src="/images/spatial-canvas/demo-furniture-overlap.jpg?v=616ff2b" alt="机の下にラグを敷き椅子を配置した合成サンプルの検証画面" width={1440} height={900} style={{width:'100%',height:'auto'}}/><figcaption>配置検証 — ラグと家具の重なり、椅子の引き出し例。</figcaption></figure>
       </div>
       <p>抽象家具の机と椅子は脚・天板・座面・背もたれに分けて干渉を検証し、選択した椅子の詳細から収納・引き出しを試せます。薄いラグ／マットは家具の下に敷けます。抽象モデルで可能な場合も、実物の構造・段差・安定性は未確認と表示します。</p>
@@ -62,7 +62,7 @@ export default function SpatialCanvasPage() {
       <ol>
         <li>「家具」から椅子などを選び、床面をタップまたはクリックして配置する。</li>
         <li>家具をドラッグし、2D／3Dを切り替える。3Dの「回転」に切り替えてドラッグすると、家具を動かさずに部屋を見回せる。選択した家具は「詳細」で寸法・位置などを設定できる。</li>
-        <li>右上の人型を床面へドラッグする（タップでも開始位置を指定可）。専用画面で3D目線と2Dを切り替える。3Dではスマートフォンの方向転換式パッドと画面スワイプ、PCのWASDと「マウス視点」（Escで解除）で操作する。2Dは方向ボタンまたは矢印キーで歩く。「目線切替」と、利用可能な姿勢アクションも試してから、右上の×で配置編集に戻る。</li>
+        <li>右上の人型を床面へドラッグする（タップでも開始位置を指定可）。専用画面で3D目線と2Dを切り替える。3Dではスマートフォンの前後移動・左右旋回パッドと画面スワイプ、PCのWASDと「マウス視点」（Escで解除）で操作する。2Dは方向ボタンまたは矢印キーで歩く。「目線切替」と、利用可能な姿勢アクションも試してから、右上の×で配置編集に戻る。</li>
         <li>「マイセット」で配置案を複製し、「商品」で候補を変更、「予算」でセット単位の予算と購入予定の既知小計を比較する。</li>
       </ol>
       <p>デモ内の操作で、合成サンプルに戻すことができます。</p>
@@ -81,7 +81,7 @@ export default function SpatialCanvasPage() {
     </section>
     <section>
       <h2>設計とAI活用</h2>
-      <p>複数の間取り・配置案、手動の商品登録、独立利用を維持する方針に加え、PCとスマートフォンに共通するキャンバス中心の編集体験、部屋全体を回転して確認する機能、2Dの人型と3Dの一人称視点を使った動線確認、人型のドラッグ配置、歩行専用画面とミニマップ、ゲーム風の3D歩行操作（方向転換式ジョイスティックとWASD・マウス）、FPS/TPS、姿勢アクション、家具の意図的な重なりは開発者の提案・判断を起点にしています。AIによる実装支援でUIを改修し、既存機能とマウス・タッチ操作を自動検証しました。Codex向け作業指針には要件ID・変更・受入条件・テストを対応づけるルールを設けています。個々の技術手法の発案や実装支援の帰属は確認できる記録の範囲で区別します。</p>
+      <p>複数の間取り・配置案、手動の商品登録、独立利用を維持する方針に加え、PCとスマートフォンに共通するキャンバス中心の編集体験、部屋全体を回転して確認する機能、2Dの人型と3Dの一人称視点を使った動線確認、人型のドラッグ配置、歩行専用画面とミニマップ、ゲーム風の3D歩行操作（前後移動・左右旋回ジョイスティックとWASD・マウス）、FPS/TPS、姿勢アクション、家具の意図的な重なりは開発者の提案・判断を起点にしています。AIによる実装支援でUIを改修し、既存機能とマウス・タッチ操作を自動検証しました。Codex向け作業指針には要件ID・変更・受入条件・テストを対応づけるルールを設けています。個々の技術手法の発案や実装支援の帰属は確認できる記録の範囲で区別します。</p>
       <h2>今後の発展構想</h2>
       <p>現在の配置・商品候補・マイセットの仕組みを、空間設計から購入意思決定、暮らしの予算計画までつなぐプロダクトへ発展させたいと考えています。</p>
       <h3>家具ごとの予算と具体的な商品への置き換え</h3>

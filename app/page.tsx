@@ -13,12 +13,12 @@ export default function Home(){return <main className="portfolio-home">
         <h2>Spatial Canvas</h2>
         <p className="feature-lead">家具を置くだけでなく、<br/>その部屋で暮らす体験を試す。</p>
         <p>2D・3Dで部屋を設計し、FPS/TPSで室内を歩き、座る・寝転ぶことで動線や視点を確認。商品候補と購入予定額も比較できます。</p>
-        <div className="feature-actions"><a className="feature-primary" href="/demos/spatial-canvas/index.html?v=616ff2b">デモを体験する</a><Link href="/works/spatial-canvas/">作品詳細</Link></div>
+        <div className="feature-actions"><a className="feature-primary" href="/demos/spatial-canvas/index.html?v=req24-20261222">デモを体験する</a><Link href="/works/spatial-canvas/">作品詳細</Link></div>
         <small>登録不要 · 合成サンプル · ブラウザー内保存</small>
       </div>
       <Link href="/works/spatial-canvas/" className="feature-images" aria-label="Spatial Canvasの作品詳細を表示">
         <figure><img src="/images/spatial-canvas/demo-3d.jpg?v=616ff2b" alt="Spatial Canvasの合成サンプルの立体配置" width={1440} height={900}/><figcaption>3D配置・回転</figcaption></figure>
-        <figure><img src="/images/spatial-canvas/demo-mobile-tps.jpg?v=616ff2b" alt="スマートフォン相当の三人称視点による動線確認" width={390} height={844}/><figcaption>動線確認</figcaption></figure>
+        <figure><img src="/images/spatial-canvas/demo-mobile-tps.jpg?v=req24-20261222" alt="スマートフォン相当の三人称視点による動線確認" width={390} height={844}/><figcaption>動線確認</figcaption></figure>
       </Link>
     </article>
     <h2>その他の代表作品</h2>
