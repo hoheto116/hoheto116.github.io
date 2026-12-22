@@ -6,40 +6,40 @@
 <meta name="description" content="登録した業務コンポーネントを指示・状態・フローに応じて構成するAdaptive Workspaceの体験デモ。">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>Adaptive Workspace | 状態駆動UIデモ</title>
-<link rel="stylesheet" href="./demo.css?v=aw3">
-<script type="module" src="./demo.mjs?v=aw3"></script>
+<link rel="stylesheet" href="./demo.css?v=aw4">
+<script type="module" src="./demo.mjs?v=aw4"></script>
 </head>
 <body>
 <header class="header"><div class="header-inner"><div class="brand"><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span><div>Adaptive Workspace<small>状態駆動の業務ワークスペース</small></div></div><div class="header-actions"><button type="button" id="reset">最初から</button><a href="../../works/adaptive-workspace/">作品詳細 ↗</a></div></div></header>
 <main>
   <section class="intro">
-    <div><h1>業務に応じて、<wbr>画面が組み変わる。</h1><p>開発者は業務コンポーネントを登録。指示・状態・フローに合わせて作業面を構成します。</p></div>
+    <div><h1>業務に応じて、<wbr>画面が組み変わる。</h1><p>登録された部品を組み合わせ、指示や業務の状況に合う画面を作ります。</p></div>
     <div class="role-area"><span>デモでの役割</span><div id="roles" role="group" aria-label="デモでの役割"></div></div>
   </section>
   <section class="instruction-panel" aria-labelledby="instruction-heading">
-    <h2 id="instruction-heading">何をしたいですか？</h2>
-    <div class="instruction-line"><label class="visually-hidden" for="instruction">業務の指示</label><input id="instruction" type="text" maxlength="120" placeholder="例：休みを取りたい"><button id="compose" class="primary" type="button">画面を構成する <span aria-hidden="true">→</span></button></div>
+    <h2 id="instruction-heading">何をしますか？</h2>
+    <div class="instruction-line"><label class="visually-hidden" for="instruction">業務の指示</label><input id="instruction" type="text" maxlength="120" placeholder="例：休みを取りたい"><button id="compose" class="primary" type="button">画面を作る <span aria-hidden="true">→</span></button></div>
     <div id="examples" aria-label="指示の例" class="examples"></div>
-    <p class="small">登録語彙を使うルールベースの試作です。自由なAI解釈はまだ行いません。</p>
-    <div class="event-strip"><div><strong>業務状態の変化を試す</strong><small id="event-text">別の利用者からの申請が届くと、画面が再構成されます。</small></div><div class="event-actions"><button id="event" type="button" class="secondary">＋ 休暇申請が届く</button><button id="inspect" type="button" class="secondary">部品登録を試す</button></div></div>
+    <p class="small">登録済みの言葉に反応します。実AIは未接続です。</p>
+    <div class="event-strip"><div><strong>画面の変化を試す</strong><small id="event-text">申請が届くと、必要な部品が自動で加わります。</small></div><div class="event-actions"><button id="event" type="button" class="secondary">＋ 休暇申請が届く</button><button id="inspect" type="button" class="secondary">部品登録を試す</button></div></div>
   </section>
   <div class="workspace">
     <section id="stage" aria-labelledby="stage-title">
-      <div class="stage-header"><div><p class="stage-label">現在の作業面</p><h2 id="stage-title" tabindex="-1">業務ダッシュボード</h2></div><div id="workspace-actions"><span id="stage-count" class="stage-count"></span><button id="home" type="button">作業面に戻る</button><button id="discard" class="secondary" type="button" hidden>入力を破棄</button></div></div>
+      <div class="stage-header"><div><p class="stage-label">ワークスペース</p><h2 id="stage-title" tabindex="-1">業務ダッシュボード</h2></div><div id="workspace-actions"><span id="stage-count" class="stage-count"></span><button id="home" type="button">作業面に戻る</button><button id="discard" class="secondary" type="button" hidden>入力を破棄</button></div></div>
       <div class="status" id="notice" role="status"></div><div id="hold" class="hold" hidden></div>
       <div class="cards" id="cards"></div>
       <div class="bottom" id="bottom"></div>
     </section>
     <aside class="inspector" aria-label="画面構成の仕組み">
-      <h2>どう組み立てられた？</h2>
-      <p class="small">登録部品の中から、現在の指示・状態・接続に一致するものを表示しています。</p>
+      <h2>画面の仕組み</h2>
+      <p class="small">指示や業務の状況に合う部品を表示しています。</p>
       <div class="counter" id="counts"></div>
-      <div id="part-map" class="part-map" aria-label="登録コンポーネントの使用状況"></div><h3>今の画面に含まれる部品</h3><div id="active-parts" class="active-parts"></div>
-      <details id="registry-details"><summary>開発者が登録したコンポーネント</summary><p class="small">一覧・フォーム・照会を共通レンダラーで描画。個別の完成画面テンプレートを用意していません。</p><div id="parts" class="parts"></div><div class="register-example"><h3>部品を追加してみる</h3><p class="small">「休みを取りたい」と指示した状態で勤怠例外一覧を登録すると、既存の画面定義を変えずに関連部品が加わります。</p><button id="register-part" type="button" class="secondary">＋ 勤怠例外一覧を登録</button></div></details>
-      <details><summary>画面構成・遷移の記録</summary><ol id="trace" class="trace"></ol><h3>現在の構成定義</h3><pre id="json"></pre></details>
+      <div id="part-map" class="part-map" aria-label="登録コンポーネントの使用状況"></div><h3>表示中の部品と理由</h3><div id="active-parts" class="active-parts"></div>
+      <details id="registry-details"><summary>登録済みの部品</summary><p class="small">一覧・フォーム・照会を共通の仕組みで表示します。</p><div id="parts" class="parts"></div><div class="register-example"><h3>部品を追加してみる</h3><p class="small">「休みを取りたい」と指示してから追加すると、画面に新しい一覧が加わります。</p><button id="register-part" type="button" class="secondary">＋ 勤怠例外一覧を登録</button></div></details>
+      <details><summary>画面の変化の記録</summary><ol id="trace" class="trace"></ol><h3>構成データ（JSON）</h3><pre id="json"></pre></details>
     </aside>
   </div>
-  <footer>公開デモ専用の合成データと業務アダプターによる再現です。実AI・本番接続・実認証・永続保存はありません。再読み込みで初期化します。</footer>
+  <footer>架空データのデモです。実AI・本番接続・ログイン・永続保存なし。再読み込みで初期化します。</footer>
 </main>
 </body>
 </html>

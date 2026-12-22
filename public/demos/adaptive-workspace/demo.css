@@ -20,3 +20,25 @@ main{max-width:1440px;margin:auto;padding:22px 28px}.intro{display:flex;justify-
 .register-example{display:grid;gap:7px;margin-top:12px;padding:11px;border:1px dashed #a9ccbb;border-radius:8px;background:#f3f8f4}.register-example h3{margin:0}.register-example button{font-size:.8rem;width:100%}
 
 .event-actions{display:flex;gap:7px;flex-wrap:wrap;justify-content:flex-end}.event-actions #inspect{background:#f4f9f6;border-color:#c6e0d2;color:#2b675b}@media(max-width:760px){.event-actions{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.event-actions button{font-size:.77rem;padding:7px 4px;white-space:normal}}
+
+/* Responsive form sizing, including WebKit's intrinsic date-control sizing. */
+.instruction-line,.field,.fields,.component-card,.candidate,.review,.part,.register-example{min-inline-size:0;max-inline-size:100%}
+.field{grid-template-columns:minmax(0,1fr)}
+.instruction-line input,.field input,.field select{display:block;width:100%;min-width:0;max-width:100%;min-inline-size:0;max-inline-size:100%;box-sizing:border-box}
+.field input[type=date]{appearance:auto;-webkit-appearance:auto}
+.field input::-webkit-date-and-time-value{min-width:0;text-align:left}
+.card-head>div,.stage-header>div,.brand>div{min-width:0;overflow-wrap:anywhere}
+.inspector pre{min-width:0;max-width:100%;white-space:pre-wrap;overflow-wrap:anywhere}
+.part-head strong,.part-chip,.active-part strong{min-width:0;overflow-wrap:anywhere}
+@media(max-width:760px){
+ .instruction-line input,.field input,.field select{font-size:16px}
+ .instruction-line button,.stage-header button,.bottom button{white-space:normal}
+ .field input,.field select{padding:9px 10px}
+ .review-actions .primary,.review-actions button{min-width:0;max-width:100%;overflow-wrap:anywhere}
+}
+@media(max-width:480px){
+ .fields{grid-template-columns:minmax(0,1fr);gap:10px}
+ .candidate dl,.review dl{grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:5px 8px}
+ .candidate dt,.review dt{overflow-wrap:anywhere}
+ .event-actions button{min-height:44px;overflow-wrap:anywhere}
+}

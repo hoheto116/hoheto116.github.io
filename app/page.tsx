@@ -47,13 +47,13 @@ export default function Home(){return <main className="portfolio-home">
       </article>
       <article className="home-work-card" data-product="adaptive-workspace">
         <Link href="/works/adaptive-workspace/" className="work-cover" aria-label="Adaptive Workspaceの作品詳細">
-          <img src="/images/adaptive-workspace/demo-studio.png?v=aw3" alt="休暇の指示から勤怠一覧と申請フォームを組み合わせるAdaptive Workspaceの作業面" width={1440} height={1000}/>
+          <img src="/images/adaptive-workspace/demo-studio.png?v=aw4" alt="休暇の指示から勤怠一覧と申請フォームを組み合わせるAdaptive Workspaceの作業面" width={1440} height={1000}/>
         </Link>
         <div className="work-card-copy">
           <p className="eyebrow">操作デモ公開 · 本体PoC</p>
           <h3>Adaptive Workspace</h3>
           <p>利用者の指示・業務状態・フローから登録済みの業務コンポーネントを組み合わせ、画面を動的に構成する汎用業務UIフレームワーク。</p>
-          <div className="work-card-actions"><a className="feature-primary" href="/demos/adaptive-workspace/index.html?v=aw3">UI構成デモを体験</a><Link href="/works/adaptive-workspace/">作品詳細</Link></div>
+          <div className="work-card-actions"><a className="feature-primary" href="/demos/adaptive-workspace/index.html?v=aw4">UI構成デモを体験</a><Link href="/works/adaptive-workspace/">作品詳細</Link></div>
           <small>架空データ · ルールベース提案 · 実AI非接続</small>
         </div>
       </article>

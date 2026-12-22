@@ -6,7 +6,7 @@ export const metadata: Metadata = {
   description: '利用者の指示・業務状態・フローに応じて、登録済みコンポーネントから作業画面を動的に構成する汎用業務UIフレームワーク。',
 };
 
-const demo = '/demos/adaptive-workspace/index.html?v=aw3';
+const demo = '/demos/adaptive-workspace/index.html?v=aw4';
 const screens = '/images/adaptive-workspace/';
 
 export default function AdaptiveWorkspacePage(){
@@ -19,17 +19,17 @@ export default function AdaptiveWorkspacePage(){
         <a className="feature-primary" href={demo}>UI構成デモを始める</a>
         <p>ログイン不要。指示に合わせて画面を構成し、部品登録や模擬申請の受信によって画面が組み変わる様子を体験できます。指示は登録語彙によるルールベースの照合で、生成AIや本番システムには接続しません。</p>
         <figure style={{margin:0}}>
-          <img src={screens+'demo-studio.png?v=aw3'} width={1440} height={1000} alt="休暇を取りたいという指示に応じて勤怠一覧と有給休暇申請を構成した画面"/>
+          <img src={screens+'demo-studio.png?v=aw4'} width={1440} height={1000} alt="休暇を取りたいという指示に応じて勤怠一覧と有給休暇申請を構成した画面"/>
           <figcaption>指示による構成 — 勤怠一覧と休暇申請が組み合わされ、構成の理由を確認できる。</figcaption>
         </figure>
       </div>
       <div className="screen-grid" aria-label="業務画面とスマートフォン対応">
         <figure>
-          <img src={screens+'demo-runtime.png?v=aw3'} width={1440} height={1000} style={{width:'100%',height:'auto'}} alt="受注と在庫の作業面に模擬申請の受信によって承認待ちの必須対応が追加された画面"/>
+          <img src={screens+'demo-runtime.png?v=aw4'} width={1440} height={1000} style={{width:'100%',height:'auto'}} alt="受注と在庫の作業面に模擬申請の受信によって承認待ちの必須対応が追加された画面"/>
           <figcaption>状態による再構成 — 同じ指示のまま、承認が必要になると必須対応の部品が加わる。</figcaption>
         </figure>
         <figure style={{maxWidth:260,marginInline:'auto'}}>
-          <img src={screens+'demo-mobile.png?v=aw3'} width={390} height={844} style={{width:'100%',height:'auto'}} alt="スマートフォン相当の画面で指示の入力、役割の切り替え、模擬イベント受信を操作"/>
+          <img src={screens+'demo-mobile.png?v=aw4'} width={390} height={844} style={{width:'100%',height:'auto'}} alt="スマートフォン相当の画面で指示の入力、役割の切り替え、模擬イベント受信を操作"/>
           <figcaption>スマートフォン相当 — 指示の入力から構成・業務操作を試せる。</figcaption>
         </figure>
       </div>
@@ -66,7 +66,7 @@ export default function AdaptiveWorkspacePage(){
       <h3>製品本体（非公開PoC）</h3>
       <p>Node.js・SQLiteのローカルPoCで、人事・総務と受注・在庫の機能登録、認可、既存API相当の接続、状態変化、表示設定、構成エディタを実装。目的別提案を含む単体・API 23/23、新しいエディタのブラウザー操作15/15と既存の2シナリオを検証済みです。実運用サービスではありません。</p>
       <h3>独立した公開デモ</h3>
-      <p>HTML・CSS・JavaScriptで独立実装したコンセプトデモです。7つの登録部品と後付け登録例1つを、業務別の完成画面テンプレートなしで構成します。ロール・業務状態・申請は模擬的なもので、認証・サーバー認可・DB・実AIはありません。架空データだけをブラウザーのメモリー内で扱い、再読み込みでリセットします。公開候補版はモデルテスト18/18、PC・スマートフォン相当（390px・320px）のブラウザー操作18/18、本体の回帰テスト23/23に合格しています。独立デモの追加再現を本体の実装済み機能とは区別しており、実機全般の動作や実運用時の安全性を保証するものではありません。</p>
+      <p>HTML・CSS・JavaScriptで独立実装したコンセプトデモです。7つの登録部品と後付け登録例1つを、業務別の完成画面テンプレートなしで構成します。ロール・業務状態・申請は模擬的なもので、認証・サーバー認可・DB・実AIはありません。架空データだけをブラウザーのメモリー内で扱い、再読み込みでリセットします。公開版はモデルテスト18/18、PC・スマートフォン相当（320〜430px）のブラウザー検証22/22、本体の回帰テスト23/23に合格しています。独立デモの追加再現を本体の実装済み機能とは区別しており、実機全般の動作や実運用時の安全性を保証するものではありません。</p>
       <h3>今後の構想</h3>
       <p>実AIによる自然言語からの構成提案、異なる業務領域の機能を横断する接続、導入・運用時の権限制御や監査、利用者による操作効率の評価を検討しています。これらは現在の公開デモには含まれません。</p>
       <h3>設計とAI活用</h3>
