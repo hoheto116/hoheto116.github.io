@@ -59,13 +59,13 @@ export default function Home(){return <main className="portfolio-home">
       </article>
       <article className="home-work-card" data-product="life-canvas">
         <Link href="/works/life-canvas/" className="work-cover" aria-label="Life Canvasの作品詳細">
-          <img src="/images/life-canvas/demo-cover.jpg?v=8bb0984" alt="理想の書斎づくりに必要な家具と資金計画を表示したLife Canvasのコンセプトデモ" width={1120} height={720}/>
+          <img src="/images/life-canvas/demo-cover.jpg?v=lc2" alt="月の予算・予定・生活目標をまとめたLife Canvasのホーム画面" width={1440} height={1000}/>
         </Link>
         <div className="work-card-copy">
           <p className="eyebrow">継続開発中</p>
           <h3>Life Canvas</h3>
-          <p>描きたい生活を、叶える毎日へ。目的から家具・資金計画・次の行動をつなぐ。</p>
-          <div className="work-card-actions"><a className="feature-primary" href="/demos/life-canvas/index.html?v=8bb0984">コンセプトデモを体験</a><Link href="/works/life-canvas/">作品詳細</Link></div>
+          <p>家計・予算・目標・タスクを一つの生活計画に。空間設計から購入準備にもつなぐ。</p>
+          <div className="work-card-actions"><a className="feature-primary" href="/demos/life-canvas/index.html?v=lc2">コンセプトデモを体験</a><Link href="/works/life-canvas/">作品詳細</Link></div>
           <small>独立した操作デモ · データ保存・送信なし</small>
         </div>
       </article>
