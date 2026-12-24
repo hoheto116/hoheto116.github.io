@@ -473,3 +473,56 @@ body.walk-mode-active>.demo-banner{display:none}
 .joystick-left,.joystick-right{font-size:15px;font-weight:700}
 
 .quick-start{flex:none;margin:0 12px;color:#36584a;font-size:13px;line-height:1.5}.quick-start summary{cursor:pointer;min-height:44px;display:flex;align-items:center;gap:8px}.quick-start summary::before{content:'＋'}.quick-start[open] summary::before{content:'−'}.quick-start>div{padding:0 8px 8px;max-height:28dvh;overflow:auto}.quick-start p{margin:4px 0}.canvas-focus .quick-start{display:none}
+
+/* Walk HUD: direct controls, restrained game-style pad. */
+.walk-view-tabs[hidden]{display:none!important}
+.walk-joystick,.walk-joystick.joystick-active{background:radial-gradient(circle,#303a43 0 51%,#35414b 52% 53%,#29333c 54%);border:1px solid #687782;box-shadow:inset 0 0 0 7px #ffffff08}
+.joystick-guide{color:#c1cbd3;font-size:0;width:7px;height:7px;border-top:1.5px solid currentColor;border-right:1.5px solid currentColor}
+.joystick-up{rotate:-45deg}.joystick-right{rotate:45deg}.joystick-down{rotate:135deg}.joystick-left{rotate:225deg}
+.joystick-knob,.walk-joystick.joystick-active .joystick-knob{width:38%;height:38%;background:radial-gradient(circle at 50% 40%,#87949f 0 58%,#62717d 60%);border:1px solid #a4b0ba;box-shadow:0 3px 8px #0005}
+.walk-switch{min-height:44px;border-radius:10px;background:#354550;color:#fff;border:1px solid #52636f}
+
+/* REQ-02 / T02 — drag-ready furniture palette; tap and keyboard remain available. */
+.catalog-item{touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
+.catalog-item:active,.catalog-item.catalog-held{cursor:grabbing;opacity:.55;transform:none}
+.furniture-drag-ghost{position:fixed;z-index:1000;pointer-events:none;transform:translate(-50%,-110%);display:grid;grid-template-columns:auto 1fr;gap:3px 9px;align-items:center;padding:10px 13px;min-width:125px;border:1.5px solid #a9ada7;background:#fffefa;border-radius:12px;box-shadow:0 7px 22px #263d3a38;color:#263d3a}
+.furniture-drag-ghost .furniture-icon{grid-row:1/3;width:32px;height:32px}
+.furniture-drag-ghost strong{font-size:13px}.furniture-drag-ghost small{font-size:11px;color:#65776b}
+.furniture-drag-ghost.valid{border-color:#4c8a65;background:#f3fbf3}
+.furniture-drag-ghost.warning{border-color:#bd8951;background:#fff8ec}
+.furniture-drop-active{outline:2px dashed #abbfb1;outline-offset:-3px}
+.furniture-drop-valid{outline:3px solid #5b9170}
+.furniture-drop-warning{outline:3px solid #bd8951}
+.walk-header .family-button{margin-left:auto;min-height:40px;padding:5px 13px;border:1px solid #d6e2d8;border-radius:9px;background:#edf3ed;color:#36584a;font-size:13px;font-weight:700;cursor:pointer;white-space:nowrap}
+.walk-header .family-button:hover{background:#dfeade}
+.family-dialog{max-width:420px;font-size:14px}
+.family-dialog .dialog-top{margin-bottom:10px}
+.family-dialog p{line-height:1.6;color:#65776b;margin:0 0 15px}
+.family-dialog .family-counts{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.family-dialog label{font-size:13px}
+.family-dialog select{height:44px;font-size:15px}
+.family-dialog .family-note{font-size:12px;margin:0}
+.family-dialog #family-error{color:#a34c39;margin:0;font-size:13px}
+.family-dialog #family-error:empty{display:none}
+.family-dialog .dialog-actions button{min-height:44px;font-size:13px}
+@media(max-width:720px){.walk-header .family-button{padding:4px 10px;font-size:12px}}
+
+.furniture-drop-footprint{position:fixed;z-index:999;pointer-events:none;border:2px dashed #4c8a65;border-radius:4px;background:#6fa77b35;box-sizing:border-box}.furniture-drop-footprint.warning{border-color:#bd8951;background:#bd895135}
+
+/* REQ-02 / T02 — direct floor-plane selection editing, independent of zoom. */
+.furniture-selection-frame{pointer-events:none;--frame-color:#355e81}
+.furniture-selection-frame .edit-frame-outline,.furniture-selection-frame .edit-rotate-stem{fill:none;stroke:var(--frame-color);stroke-width:1.6;vector-effect:non-scaling-stroke;pointer-events:none}
+.furniture-selection-frame [data-edit-handle]{pointer-events:none;touch-action:none}
+.furniture-selection-frame .handle-hit{fill:transparent;stroke:none;pointer-events:all;touch-action:none}
+.furniture-selection-frame .handle-grip,.furniture-selection-frame .rotate-grip{fill:#fff;stroke:var(--frame-color);stroke-width:1.6;vector-effect:non-scaling-stroke;pointer-events:none}
+.furniture-selection-frame .rotate-glyph{fill:none;stroke:var(--frame-color);stroke-width:1.2;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke;pointer-events:none}
+.furniture-selection-frame .rotate-handle{cursor:grab}
+.furniture-selection-frame .rotate-handle:active{cursor:grabbing}
+.furniture-selection-frame [data-edit-handle]:hover .handle-grip,.furniture-selection-frame [data-edit-handle]:hover .rotate-grip{fill:#e0edf7}
+.furniture-selection-frame.edit-conflict{--frame-color:#b34c40}
+.furniture.edit-conflict rect{stroke:#b34c40;stroke-width:2.5;filter:none}
+.selection-bar .selection-preview{color:#986c34;max-width:240px;white-space:normal;font-size:11px}
+.selection-bar .selection-preview.blocking{color:#a43e34}
+.selection-bar .selection-preview[hidden]{display:none}
+.locked-dimensions-note{margin:0;color:#65776b;font-size:12px;line-height:1.5}
+.tool-panel input[readonly]{background:#eef1ed;color:#6f7a72;cursor:default}

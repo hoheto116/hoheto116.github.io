@@ -245,3 +245,46 @@ export function chairSlide(plan,layout,chairId,mode){
   }
   return null;
 }
+
+// REQ-02 / T02: floor-plane selection handles use the same right-handed
+// yaw and integer mm coordinates as footprintCorners and the 3D renderer.
+export function canResizeFloorSlot(slot) {
+  return slot?.dimensionSource !== 'product' &&
+    [slot?.dimensions?.widthMm, slot?.dimensions?.depthMm].every(n=>Number.isInteger(n)&&n>0);
+}
+
+export function resizeFloorSlot(slot, handle, delta, preserveAspect=false) {
+  if(!canResizeFloorSlot(slot)||![-1,0,1].includes(handle?.x)||![-1,0,1].includes(handle?.z)||
+     (!handle.x&&!handle.z)||![delta?.xMm,delta?.zMm].every(Number.isFinite))return null;
+  const {widthMm:w,depthMm:d}=slot.dimensions;
+  const a=(slot.pose.yawMilliDeg||0)*Math.PI/180000,c=Math.cos(a),s=Math.sin(a);
+  const localX=delta.xMm*c-delta.zMm*s,localZ=delta.xMm*s+delta.zMm*c;
+  const minW=Math.min(50,w),minD=Math.min(50,d);
+  let width=w+handle.x*localX,depth=d+handle.z*localZ;
+  if(preserveAspect&&handle.x&&handle.z){
+    const rw=width/w,rd=depth/d;
+    const factor=Math.max(minW/w,minD/d,Math.abs(rw-1)>=Math.abs(rd-1)?rw:rd);
+    width=w*factor;depth=d*factor;
+  }
+  width=Math.max(minW,Math.round(width));depth=Math.max(minD,Math.round(depth));
+  const offsetX=handle.x*(width-w)/2,offsetZ=handle.z*(depth-d)/2;
+  const xMm=Math.round(slot.pose.xMm+offsetX*c+offsetZ*s),zMm=Math.round(slot.pose.zMm-offsetX*s+offsetZ*c);
+  if(![width,depth,xMm,zMm].every(Number.isSafeInteger))return null;
+  return {...slot,dimensions:{...slot.dimensions,widthMm:width,depthMm:depth},pose:{...slot.pose,xMm,zMm}};
+}
+
+export function rotateFloorSlot(slot, start, end, snapMilliDeg=1000) {
+  if(!Number.isInteger(snapMilliDeg)||snapMilliDeg<=0||
+     ![start?.xMm,start?.zMm,end?.xMm,end?.zMm,slot?.pose?.xMm,slot?.pose?.zMm].every(Number.isFinite))return null;
+  const a={x:start.xMm-slot.pose.xMm,z:start.zMm-slot.pose.zMm};
+  const b={x:end.xMm-slot.pose.xMm,z:end.zMm-slot.pose.zMm};
+  if(Math.hypot(a.x,a.z)<1||Math.hypot(b.x,b.z)<1)return null;
+  const delta=(Math.atan2(-b.z,b.x)-Math.atan2(-a.z,a.x))*180000/Math.PI;
+  const next=Math.round(((slot.pose.yawMilliDeg||0)+delta)/snapMilliDeg)*snapMilliDeg;
+  const yawMilliDeg=((next+180000)%360000+360000)%360000-180000;
+  return {...slot,pose:{...slot.pose,yawMilliDeg}};
+}
+
+export function issuesForSlot(issues,slotId){
+  return issues.filter(i=>i.targetId===slotId||String(i.targetId).split(',').includes(slotId));
+}

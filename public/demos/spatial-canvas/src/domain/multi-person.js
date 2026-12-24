@@ -26,3 +26,22 @@ export function stepPeople(world, people, intents = {}) {
   }
   return next;
 }
+
+// REQ-19 / T19: choose nearby collision-free starts without editing the input world.
+// Return null atomically if any requested actor cannot fit.
+export function spawnPeople(world,self,profiles){
+  if(!clearance(world,self.body,self).ok||profiles.length>6)return null;
+  const xs=world.vertices.map(p=>p.xMm),zs=world.vertices.map(p=>p.zMm);
+  const minX=Math.min(...xs),maxX=Math.max(...xs),minZ=Math.min(...zs),maxZ=Math.max(...zs);
+  const step=Math.max(100,Math.ceil(Math.sqrt((maxX-minX)*(maxZ-minZ)/20000)));
+  const points=[];
+  for(let z=minZ;z<=maxZ;z+=step)for(let x=minX;x<=maxX;x+=step)points.push({xMm:x,zMm:z});
+  points.sort((a,b)=>Math.hypot(a.xMm-self.xMm,a.zMm-self.zMm)-Math.hypot(b.xMm-self.xMm,b.zMm-self.zMm));
+  const result=[];
+  for(const profile of profiles){
+    const point=points.find(p=>clearance(world,profile.body,p).ok&&[self,...result].every(q=>Math.hypot(q.xMm-p.xMm,q.zMm-p.zMm)>=(q.body.widthMm+profile.body.widthMm)/2+40));
+    if(!point)return null;
+    result.push({...profile,...point,body:{...profile.body}});
+  }
+  return result;
+}
