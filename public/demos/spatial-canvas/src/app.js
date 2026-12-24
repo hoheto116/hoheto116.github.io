@@ -1238,7 +1238,7 @@ function bindWalkEvents(){
     let touchHandled=0;
     control.addEventListener('click',e=>{if(e.detail!==0&&performance.now()-touchHandled<600&&touchHandled)return;if(!control.disabled)activate();});
     let tap=null;
-    control.addEventListener('pointerdown',e=>{if(e.pointerType==='touch'&&!control.disabled)tap={id:e.pointerId,x:e.clientX,y:e.clientY};});
+    control.addEventListener('pointerdown',e=>{if(e.pointerType==='touch'&&!control.disabled)tap={id:e.pointerId,x:e.clientX,y:e.clientY};else touchHandled=0;});
     control.addEventListener('pointercancel',()=>tap=null);
     control.addEventListener('pointerup',e=>{
       if(tap?.id!==e.pointerId)return;
