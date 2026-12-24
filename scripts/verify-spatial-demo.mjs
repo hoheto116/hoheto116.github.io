@@ -78,11 +78,32 @@ try{
   assert.equal(await page.locator('#walk-status,.walk-readout').count(),0,'no persistent clearance readout');
   await page.locator('#walk-settings').click();await page.locator('#walk-settings-dialog[open]').waitFor();
   assert.equal(await page.locator('#walk-settings-dialog').evaluate(e=>e.matches(':modal')),true);
-  assert.deepEqual(await page.locator('#walk-settings-dialog input[name="bodyPreset"]').evaluateAll(es=>es.map(e=>e.value)),['large','medium','small']);
+  assert.deepEqual(await page.locator('#walk-settings-dialog input[name="bodyPreset"]').evaluateAll(es=>es.map(e=>e.value)),['small','medium','large']);
   assert.equal(await page.locator('#walk-settings-dialog #walk-place,#walk-settings-dialog #trail-visible').count(),0);
+  assert.equal(await page.locator('#walk-settings-dialog input[type="range"]').count(),2);
+  await page.locator('#walk-settings-dialog label:has(input[value="small"])').click();
+  assert.equal(await page.locator('#body-height').inputValue(),'150');
+  assert.equal(await page.locator('#body-width').inputValue(),'42');
+  await page.locator('#body-height').press('End');
+  assert.equal(await page.locator('#body-height-value').innerText(),'210 cm');
+  assert.equal(await page.locator('#walk-settings-dialog input[name="bodyPreset"]:checked').count(),0);
+  await page.locator('#body-width').press('Home');
+  assert.equal(await page.locator('#body-width-value').innerText(),'25 cm');
+  await page.locator('#walk-settings-dialog label:has(input[value="medium"])').click();
+  assert.equal(await page.locator('#body-height').inputValue(),'168');
+  assert.equal(await page.locator('#body-width').inputValue(),'48');
+  await page.screenshot({path:'verification-results/body-sliders-'+width+'.png'});
   await page.locator('#close-walk-settings').click();await page.locator('#walk-settings-dialog').waitFor({state:'detached'});
   const canvas=page.locator('.experimental-three-walk canvas');
   const pad=page.locator('#walk-joystick');
+  // Match the public overhead camera projection. A screen tap targets the
+  // far bookshelf rather than the furniture nearest the actor.
+  const topPoint=async(x,z,y)=>{
+   const b=await canvas.boundingBox(),tan=Math.tan(65*Math.PI/360),height=2.5+Math.max(4.6/(2*tan*(b.width/b.height)),3.6/(2*tan))*1.14;
+   const pixels=b.height/(2*tan*(height-y/1000));
+   return {x:b.x+b.width/2+(x/1000-2.3)*pixels,y:b.y+b.height/2-(z/1000-1.8)*pixels};
+  };
+  const tapPoint=async p=>{if(width<=390)await page.touchscreen.tap(p.x,p.y);else await page.mouse.click(p.x,p.y);};
   const yaw=async()=>Number(await hud.getAttribute('data-walk-yaw'));
   const press=async(dx,dy)=>{const b=await pad.boundingBox();assert.ok(b);await page.mouse.move(b.x+b.width/2,b.y+b.height/2);await page.mouse.down();try{await page.mouse.move(b.x+b.width*(.5+dx*.35),b.y+b.height*(.5+dy*.35));await page.waitForTimeout(220);}finally{await page.mouse.up();}};
   const tapSide=async(dx)=>{const b=await pad.boundingBox();assert.ok(b);await page.touchscreen.tap(b.x+b.width*(.5+dx*.35),b.y+b.height/2);};
@@ -100,6 +121,28 @@ try{
    assert.equal(await page.locator('.walk-screen .room-canvas').count(),0);
    assert.deepEqual(await state(),initial,'view change must preserve body state');
    assert.equal(await page.locator('#walk-view-name').evaluate(e=>getComputedStyle(e).animationName),'walk-view-flash','view name flashes on change');
+   if(mode==='top'){
+    const p=await topPoint(4200,2700,1650);await tapPoint(p);
+    await page.locator('.walk-furniture-tools[data-selected-slot="shelf"]').waitFor();
+    assert.equal(await page.locator('#walk-edit-slot').count(),0);
+    await page.locator('#walk-furniture-edit').click();
+    await page.locator('#walk-furniture-dialog[open]').waitFor();
+    assert.equal(await page.locator('#walk-furniture-form input[type="number"]').count(),0);
+    assert.equal(await page.locator('#walk-furniture-form input[name="variant"]').count(),6);
+    await page.locator('#close-furniture-edit').click();
+    await page.locator('#walk-furniture-dialog').waitFor({state:'detached'});
+    await page.locator('[data-walk-adjust="widthMm:100"]').click();
+    assert.ok((await page.locator('.walk-furniture-actions').innerText()).includes('70cm'));
+    await page.locator('[data-walk-adjust="widthMm:-100"]').click();
+    assert.ok((await page.locator('.walk-furniture-actions').innerText()).includes('60cm'));
+    assert.equal(await canvas.getAttribute('data-identity'),'retained');
+    await page.screenshot({path:'verification-results/tap-furniture-'+width+'.png'});
+    await page.locator('#walk-furniture-clear').click();
+    assert.equal(await page.locator('.walk-furniture-tools').count(),0);
+    await page.mouse.move(p.x,p.y);await page.mouse.down();await page.mouse.move(p.x-24,p.y+20,{steps:4});await page.mouse.up();
+    assert.equal(await page.locator('.walk-furniture-tools').count(),0,'a drag must not select furniture');
+    assert.deepEqual(await state(),initial,'furniture edits do not move the avatar');
+   }
    if(mode!=='top'){
     const before=await yaw();await turn(1);const right=await yaw();
     assert.ok(right<before-.001,mode+' pad right turns screen-right');
