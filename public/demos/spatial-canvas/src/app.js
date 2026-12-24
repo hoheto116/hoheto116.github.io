@@ -1,6 +1,6 @@
 import {wanderTick} from './domain/person-behavior.js';
 import {stepPeople,spawnPeople} from './domain/multi-person.js';
-import {lyingStep,floorLyingStep} from './domain/lying-motion.js';
+import {lyingStep,floorLyingStep,rollVector} from './domain/lying-motion.js';
 import {createThreeViewport} from './render/three-viewport.js';
 import {openHouseholdPanel} from './render/household-panel.js';
 import { normalizeFloorPlan, occupiedComponents, validateFloorPlan, validateLayout, chairSlide, floorCovering, pointInPolygon, canResizeFloorSlot, resizeFloorSlot, rotateFloorSlot, issuesForSlot } from './domain/geometry.js';
@@ -57,6 +57,10 @@ let orbit = {...DEFAULT_ORBIT};
 let focusView = false;
 let avatar = null, walkTrail = [], walkPlacing = false, walkBlocked = null;
 let walkPose=null, walkPerspective='fps';
+const enhancedWalk=()=>new URLSearchParams(location.search).has('experimentalThree');
+const rolling=()=>enhancedWalk()&&['bed','floor'].includes(walkPose?.kind);
+const walkViewName=()=>view==='2d'?'上から':walkPerspective==='tps'?'後ろから':'一人称視点';
+let walkWebglFailed=false;
 let walkBody = {...DEFAULT_BODY}, trailVisible = true;
 let walkTimer = null;
 let family=[],familyTimer=null,familyState={seed:42,tick:0,headings:{}};
@@ -481,6 +485,7 @@ function toolIcon(name) {
     orbit: '<circle cx="12" cy="12" r="8"/><ellipse cx="12" cy="12" rx="10" ry="4" transform="rotate(-25 12 12)"/>',
     select: '<path d="m5 3 14 10-7 1-3 7z"/>',
     rotate: '<path d="M3 12a9 9 0 1 0 3-6.7M3 4v8h8"/>',
+    trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 10v7M14 10v7"/>',
     close: '<path d="m6 6 12 12M18 6 6 18"/>',
     fit: '<path d="M8 3H3v5M16 3h5v5M21 16v5h-5M3 16v5h5"/>',
   };
@@ -559,7 +564,7 @@ function startWalk(mode,place=false){
   if(canvasMode==='walk'&&!place&&!walkPlacing&&!walkSettingsOpen&&view===mode)return;
   if(!ensureAvatar())return;
   if(place&&walkPose&&!standUp())return;
-  if(canvasMode!=='walk'){walkPerspective='fps';walkReturn={view,canvasMode,focusView,canvasZoom,canvasPan:{...canvasPan}};}
+  if(canvasMode!=='walk'){walkWebglFailed=false;walkPerspective=enhancedWalk()?'tps':'fps';walkReturn={view,canvasMode,focusView,canvasZoom,canvasPan:{...canvasPan}};}
   stopWalkHold();activePanel=null;placementType=null;canvasMode='walk';walkPlacing=place;walkSettingsOpen=false;view=mode==='walk'?'walk':'2d';canvasZoom=1;canvasPan={x:0,y:0};render();
 }
 function endWalk(){
@@ -573,16 +578,16 @@ function endWalk(){
 function walkStatus(){
   const a=avatarForLayout(),world=currentWalkWorld();
   if(!a)return '人物を配置してください';
-  if(walkPose)return walkPose.kind==='sit'?'着席中 · 立つと移動できます':'寝転び中 · 立つと移動できます';
+  if(walkPose)return rolling()?(walkBlocked?'停止 · '+walkBlocked:'寝転び中 · 左右に転がれます'):walkPose.kind==='sit'?'着席中 · 立つと移動できます':'寝転び中 · 立つと移動できます';
   const result=clearance(world,walkBody,a);
   return walkPlacing?'床面をタップ／クリックして開始位置を選択':walkBlocked?`停止 · ${walkBlocked}に接触`:!result.ok?`配置を確認 · ${result.reason}`: `人物位置 · 周囲の余裕 約 ${Math.max(0,result.clearanceMm-walkBody.widthMm/2)} mm${world.assumed?'（想定形状・寸法を含む）':''}`;
 }
 function refreshScene(){
   updateExperimentalWalkCamera();
   const scene=root.querySelector('.room-canvas');
-  if(scene)scene.outerHTML=roomSvgMarkup();
+  if(scene&&!experimentalViewport)scene.outerHTML=roomSvgMarkup();
   applyCanvasViewport();
-  const status=root.querySelector('#walk-status');if(status)status.textContent=walkStatus()+(walkPerspective==='tps'&&view==='walk'&&root.querySelector('.walkthrough-svg')?.dataset.camera==='fps'?' · 近接時FPS':'');
+  const status=root.querySelector('#walk-status');if(status)status.textContent=walkStatus()+(walkPerspective==='tps'&&view==='walk'&&!thirdPersonCamera(currentWalkWorld(),walkBody,avatar,walkPose).thirdPerson?' · 狭い場所では一人称視点':'');
   const hud=root.querySelector('.walk-hud'),a=avatarForLayout();if(hud&&a){hud.dataset.walkX=a.xMm;hud.dataset.walkZ=a.zMm;hud.dataset.walkYaw=a.yaw;hud.dataset.walkPitch=a.pitch;}
   const action=root.querySelector('#walk-action');if(action){
     const option=walkPose?null:poseOption(currentWalkWorld(),effectiveLayout(),walkBody,a);
@@ -593,7 +598,9 @@ function refreshScene(){
   const mini=root.querySelector('.walk-minimap');if(mini&&a)mini.innerHTML=walkMinimap(currentWalkWorld(),a,trailVisible?walkTrail:[]);
 }
 function stepPerson(direction){
-  if(canvasMode!=='walk'||walkPlacing||walkSettingsOpen||walkPose||!avatarForLayout())return;
+  if(canvasMode!=='walk'||walkPlacing||walkSettingsOpen||!avatarForLayout())return;
+  if(rolling()){if(direction==='roll-left'||direction==='roll-right')applyFpsInput(0,direction==='roll-left'?-1:1,100);return;}
+  if(walkPose)return;
   const a=avatar;let forward=0,right=0;
   if(direction==='forward')forward=1;if(direction==='back')forward=-1;if(direction==='left')right=-1;if(direction==='right')right=1;
   if(direction==='turn-left'||direction==='turn-right'){a.yaw+=(direction==='turn-left'?-1:1)*Math.PI/12;walkBlocked=null;refreshScene();return;}
@@ -619,6 +626,7 @@ function stopButtonHold(){if(walkTimer){clearInterval(walkTimer);walkTimer=null;
 function fpsReady(){return canvasMode==='walk'&&(view==='walk'||(new URLSearchParams(location.search).has('experimentalThree')&&view==='2d'))&&!walkPlacing&&!walkSettingsOpen&&!!avatarForLayout();}
 function fpsInput(){
   const key=walkKeyVector(fpsKeys);
+  if(rolling())return {forward:0,right:key.right};
   return Math.hypot(fpsStick.forward,fpsStick.right)>0?fpsStick:key;
 }
 function stopFpsTimer(){if(fpsTimer!==null){clearInterval(fpsTimer);fpsTimer=null;}}
@@ -631,7 +639,7 @@ function fpsTick(){
   applyFpsInput(forward,right,elapsed);
 }
 function applyFpsInput(forward,right,elapsed){
-  if(walkPose&&['bed','floor'].includes(walkPose.kind)&&canMovePose()){const slot=effectiveLayout().slots.find(s=>s.id===walkPose.slotId);const v=walkVector(forward,right,view==='2d'?0:avatar.yaw,250*elapsed/1000);const result=walkPose.kind==='bed'?lyingStep(slot,walkBody,avatar,v.xMm,v.zMm):floorLyingStep(currentWalkWorld(),walkBody,avatar,walkPose.yaw,v.xMm,v.zMm);const distance=Math.hypot(result.position.xMm-avatar.xMm,result.position.zMm-avatar.zMm);Object.assign(avatar,result.position);walkPose.roll=(walkPose.roll||0)+Math.sign(right||forward)*distance/Math.max(1,walkBody.widthMm)*Math.PI;walkBlocked=result.blocked;refreshScene();return;}
+  if(walkPose&&['bed','floor'].includes(walkPose.kind)&&canMovePose()){const slot=effectiveLayout().slots.find(s=>s.id===walkPose.slotId);if(!right)return;const lateral=view==='2d'&&Math.cos(walkPose.yaw)>1e-8?-right:right;const v=rollVector(walkPose.yaw,lateral,elapsed);const result=walkPose.kind==='bed'?lyingStep(slot,walkBody,avatar,v.xMm,v.zMm):floorLyingStep(currentWalkWorld(),walkBody,avatar,walkPose.yaw,v.xMm,v.zMm);const distance=Math.hypot(result.position.xMm-avatar.xMm,result.position.zMm-avatar.zMm);Object.assign(avatar,result.position);walkPose.roll=(walkPose.roll||0)+Math.sign(lateral)*distance/Math.max(1,walkBody.widthMm)*Math.PI;walkBlocked=result.blocked;refreshScene();return;}
   if(view==='2d'){movePerson(forward,right,FPS_SPEED*elapsed/1000);return;}
   if(Math.hypot(fpsStick.forward,fpsStick.right)>0){
     const next=fpsPadStep(avatar.yaw,fpsStick,elapsed/1000);
@@ -739,8 +747,8 @@ function walkerIcon(){
   return `<svg class="person-mascot" viewBox="0 0 40 44" aria-hidden="true"><g class="mascot-limbs" stroke="#34554a" stroke-width="5.5" stroke-linecap="round" fill="none"><path class="mascot-left-arm" d="M15 19L7 26"/><path class="mascot-right-arm" d="M25 19L33 26"/><path class="mascot-left-leg" d="M17 30L13 39"/><path class="mascot-right-leg" d="M23 30L27 39"/></g><rect x="13" y="15" width="14" height="17" rx="5" fill="#548570"/><rect x="13" y="4" width="14" height="13" rx="5" fill="#edbd97" stroke="#34554a" stroke-width="1.2"/><path d="M13 9Q13 2 21 3Q27 3 27 9Z" fill="#34554a"/><circle cx="17.5" cy="11.5" r=".9" fill="#34554a"/><circle cx="23" cy="11.5" r=".9" fill="#34554a"/></svg>`;
 }
 function walkMoveMarkup(){
-  if(new URLSearchParams(location.search).has('experimentalThree')&&view==='2d'&&!walkPlacing)return `<div class="walk-stick-group"><div id="walk-joystick" class="walk-joystick" aria-label="共通移動パッド" role="group"><span class="joystick-guide joystick-up">▲</span><span class="joystick-guide joystick-left">◀</span><span class="joystick-guide joystick-right">▶</span><span class="joystick-guide joystick-down">▼</span><span class="joystick-knob"></span></div><small>移動</small></div>`;
-  if(view==='walk')return `<div class="walk-stick-group"><div id="walk-joystick" class="walk-joystick" aria-label="3Dパッド（前後移動・左右旋回）" role="group"><span class="joystick-guide joystick-up" aria-hidden="true">▲</span><span class="joystick-guide joystick-left" aria-hidden="true">↶</span><span class="joystick-guide joystick-right" aria-hidden="true">↷</span><span class="joystick-guide joystick-down" aria-hidden="true">▼</span><span class="joystick-knob" aria-hidden="true"></span></div><small>前後移動・左右旋回</small></div>`;
+  if(rolling())return `<div class="walk-roll-group" role="group" aria-label="転がる操作"><button data-walk-dir="roll-left" aria-label="左へ転がる"><span aria-hidden="true">←</span>左</button><button data-walk-dir="roll-right" aria-label="右へ転がる"><span aria-hidden="true">→</span>右</button></div>`;
+  if(view==='walk'||(enhancedWalk()&&!walkPlacing))return `<div class="walk-stick-group"><div id="walk-joystick" class="walk-joystick" aria-label="3Dパッド（前後移動・左右旋回）" role="group"><span class="joystick-guide joystick-up" aria-hidden="true">▲</span><span class="joystick-guide joystick-left" aria-hidden="true">↶</span><span class="joystick-guide joystick-right" aria-hidden="true">↷</span><span class="joystick-guide joystick-down" aria-hidden="true">▼</span><span class="joystick-knob" aria-hidden="true"></span></div><small>前後移動・左右旋回</small></div>`;
   return `<div class="walk-pad" aria-label="人物の移動"><button data-walk-dir="forward" class="walk-forward" aria-label="前進">↑</button><button data-walk-dir="left" aria-label="左へ移動">←</button><button data-walk-dir="back" aria-label="後退">↓</button><button data-walk-dir="right" aria-label="右へ移動">→</button></div>`;
 }
 function walkHud(){
@@ -749,9 +757,9 @@ function walkHud(){
   const settings=`<div class="walk-settings-content"><form id="walk-body-form" class="walk-body-grid"><label>身体幅 (mm)<input name="widthMm" type="number" min="250" max="1200" value="${walkBody.widthMm}" required></label><label>身長 (mm)<input name="heightMm" type="number" min="900" max="2300" value="${walkBody.heightMm}" required></label><label>目線 (mm)<input name="eyeMm" type="number" min="500" max="2250" value="${walkBody.eyeMm}" required></label><button type="submit">適用</button></form><div class="walk-trail-tools"><label><input id="trail-visible" type="checkbox" ${trailVisible?'checked':''}> 経路を表示</label><button id="clear-walk-trail">経路を消す</button><button id="walk-place">開始位置を変更</button></div><small class="walk-setting-note">簡易の寸法検討です。実際の通行可否を保証しません。</small></div>`;
   const option=walkPose?null:poseOption(currentWalkWorld(),effectiveLayout(),walkBody,a);
   const action=`<button id="walk-action" class="walk-action" ${walkPose||option?'':'disabled'}>${walkPose?'立つ':option?.label||'アクションなし'}</button>`;
-  const cycle=`<button id="walk-perspective" class="walk-switch" aria-label="目線切替">${view==='2d'?'上から':walkPerspective.toUpperCase()} · 目線切替</button>`;
-  const controls=view==='walk'?`<div class="walk-look"><small class="walk-look-hint"><span class="desktop-walk-hint">WASDで移動</span><span class="touch-walk-hint">画面で見回す</span></small>${action}${cycle}<button id="walk-mouse-lock" aria-pressed="false" title="クリック後はマウスで見回す。Escで解除">マウス視点</button></div><div class="walk-minimap">${walkMinimap(currentWalkWorld(),a,trailVisible?walkTrail:[])}</div>`:`<div class="walk-look">${action}${cycle}</div>`;
-  return `<section class="walk-hud walk-dock ${walkPose?'pose-active':''}" aria-label="歩行操作エリア" data-walk-x="${a.xMm}" data-walk-z="${a.zMm}" data-walk-yaw="${a.yaw}" data-walk-pitch="${a.pitch}" data-walk-pose="${walkPose?.kind||'stand'}" data-walk-perspective="${walkPerspective}" data-family-count="${family.length}"><div class="walk-readout"><span id="walk-status" role="status">${escapeHtml(walkStatus()+(walkPerspective==='tps'&&view==='walk'&&!thirdPersonCamera(currentWalkWorld(),walkBody,a,walkPose).thirdPerson?' · 近接時FPS':''))}</span><span id="walk-bearing">${bearing}°</span><button id="walk-settings" aria-expanded="${walkSettingsOpen}" aria-label="動線設定">${walkSettingsOpen?'操作へ':'設定'}</button></div>${walkSettingsOpen?settings:walkPlacing?'<div class="walk-position-controls"><span>空いている床面を選択</span><button id="cancel-walk-placement" class="walk-cancel">取消</button></div>':`<div class="walk-control-row">${walkMoveMarkup()}${controls}</div>`}</section>`;
+  const cycle=`<button id="walk-perspective" class="walk-switch" aria-label="目線切替">目線切替</button>`;
+  const controls=(view==='walk'||enhancedWalk())?`<div class="walk-look"><small class="walk-look-hint"><span class="desktop-walk-hint">WASDで移動</span><span class="touch-walk-hint">画面で見回す</span></small>${action}${cycle}<button id="walk-mouse-lock" aria-pressed="false" title="クリック後はマウスで見回す。Escで解除">マウス視点</button></div><div class="walk-minimap">${walkMinimap(currentWalkWorld(),a,trailVisible?walkTrail:[])}</div>`:`<div class="walk-look">${action}${cycle}</div>`;
+  return `<section class="walk-hud walk-dock ${walkPose?'pose-active':''}" aria-label="歩行操作エリア" data-walk-x="${a.xMm}" data-walk-z="${a.zMm}" data-walk-yaw="${a.yaw}" data-walk-pitch="${a.pitch}" data-walk-pose="${walkPose?.kind||'stand'}" data-walk-perspective="${enhancedWalk()&&view==='2d'?'top':walkPerspective}" data-family-count="${family.length}"><div class="walk-readout"><span id="walk-status" role="status">${escapeHtml(walkStatus()+(walkPerspective==='tps'&&view==='walk'&&!thirdPersonCamera(currentWalkWorld(),walkBody,a,walkPose).thirdPerson?' · 狭い場所では一人称視点':''))}</span><span id="walk-bearing">${bearing}°</span><button id="walk-settings" aria-expanded="${walkSettingsOpen}" aria-label="動線設定">${walkSettingsOpen?'操作へ':'設定'}</button></div>${walkSettingsOpen?settings:walkPlacing?'<div class="walk-position-controls"><span>空いている床面を選択</span><button id="cancel-walk-placement" class="walk-cancel">取消</button></div>':`<div class="walk-control-row">${walkMoveMarkup()}${controls}</div>`}</section>`;
 }
 function updateExperimentalWalkCamera(){
  if(!experimentalViewport||!avatarForLayout())return;
@@ -761,24 +769,51 @@ function updateExperimentalWalkCamera(){
  experimentalViewport.setCamera(camera);
  experimentalViewport.setActors([...(camera.thirdPerson?[{...avatar,id:'self',body:walkBody,pose:walkPose}]:[]),...family.map(p=>({...p,yaw:Math.PI/2-(familyState.headings[p.id]??0)}))]);
 }
+function updateWalkViewLabel(){
+ const screen=root.querySelector('.walk-screen'),hud=root.querySelector('.walk-hud');
+ screen?.classList.toggle('walk-fps',view==='walk');screen?.classList.toggle('walk-plan',view==='2d');
+ if(hud)hud.dataset.walkPerspective=view==='2d'?'top':walkPerspective;
+ const label=root.querySelector('#walk-view-name');if(label)label.textContent=walkViewName();
+ const pad=root.querySelector('#walk-joystick');if(pad)pad.setAttribute('aria-label',view==='2d'?'移動パッド':'3Dパッド（前後移動・左右旋回）');
+ const hint=root.querySelector('.walk-stick-group>small');if(hint)hint.textContent=view==='2d'?'移動':'前後移動・左右旋回';
+}
+function cycleWalkView(){
+ stopWalkHold();releaseMouseLook();
+ if(enhancedWalk()){
+  if(view==='2d'){view='walk';walkPerspective='fps';}
+  else if(walkPerspective==='fps'){walkPerspective='tps';}
+  else view='2d';
+  if(!walkWebglFailed&&!walkPlacing&&root.querySelector('.experimental-three-walk')){
+   updateWalkViewLabel();refreshScene();return;
+  }
+ }else if(view==='2d'){startWalk('walk');return;}
+ else walkPerspective=walkPerspective==='fps'?'tps':'fps';
+ render();
+}
+function restoreWalkFallback(stage,host){
+ walkWebglFailed=true;experimentalViewport?.dispose();experimentalViewport=null;host?.remove();
+ if(stage.isConnected){stage.innerHTML=roomSvgMarkup();applyCanvasViewport();announce('3Dを利用できないため簡易表示に切り替えました',true);}
+}
 async function openExperimentalWalk(){
- const generation=++experimentalGeneration,stage=root.querySelector('.canvas-stage');
- if(!stage||walkPlacing||!avatarForLayout())return;
- let host;
+ const generation=++experimentalGeneration,stage=root.querySelector('.canvas-stage'),host=stage?.querySelector('.experimental-three-walk');
+ if(!host||walkPlacing||!avatarForLayout())return;
  try{
   const THREE=await import('../verification/vendor/three.module.js');
   if(generation!==experimentalGeneration||!stage.isConnected)return;
-  host=document.createElement('div');host.className='experimental-three-walk';host.style.cssText='position:absolute;inset:0;pointer-events:none;z-index:1';stage.append(host);
-  experimentalViewport=createThreeViewport(THREE,host,{onUnavailable:()=>{experimentalViewport?.dispose();experimentalViewport=null;host.remove();}});
+  experimentalViewport=createThreeViewport(THREE,host,{onUnavailable:()=>{if(stage.isConnected&&generation===experimentalGeneration)restoreWalkFallback(stage,host);}});
   experimentalViewport.setRoom(currentPlan().body,effectiveLayout(),colorFor);
   updateExperimentalWalkCamera();
- }catch(e){experimentalViewport?.dispose();experimentalViewport=null;host?.remove();}
+  host.querySelector('.walk-loading')?.remove();host.dataset.ready='true';
+ }catch(e){if(generation===experimentalGeneration)restoreWalkFallback(stage,host);}
 }
 function renderWalkScreen(){
   const publicDemo=!!document.querySelector('.demo-banner');
-  root.innerHTML=`<div class="walk-screen ${view==='walk'?'walk-fps':'walk-plan'}"><header class="walk-header"><div class="walk-heading">${walkerIcon()}<div><strong>動線確認</strong><small>${publicDemo?'合成データ・個人情報入力禁止':'簡易動線確認・配置は変更しません'}</small></div></div><div class="walk-view-tabs" ${new URLSearchParams(location.search).has('experimentalThree')?'hidden':''} role="group" aria-label="歩行の視点"><button id="walk-view-2d" aria-pressed="${view==='2d'}">${new URLSearchParams(location.search).has('experimentalThree')?'上から':'2D'}</button><button id="walk-view-fps" aria-pressed="${view==='walk'&&walkPerspective==='fps'}">${new URLSearchParams(location.search).has('experimentalThree')?'FPS':'3D'}</button>${new URLSearchParams(location.search).has('experimentalThree')?`<button id="walk-view-tps" aria-pressed="${view==='walk'&&walkPerspective==='tps'}">TPS</button>`:''}</div><button id="walk-household" class="family-button" aria-label="家族の動線確認" aria-haspopup="dialog">${family.length?`家族 ${family.length}人`:'家族'}</button><button class="walk-close" id="walk-exit" aria-label="配置モードに戻る">×</button></header><main class="walk-scene"><div class="canvas-stage mode-walk ${walkPlacing?'placing':''}">${roomSvgMarkup()}</div></main>${walkHud()}<div id="live-message" class="toast" role="status" aria-live="polite"></div></div>`;
+  const useWebgl=enhancedWalk()&&!walkPlacing&&!walkWebglFailed;
+  const stageContent=useWebgl?'<div class="experimental-three-walk"><span class="walk-loading" role="status">3Dを準備中…</span></div>':roomSvgMarkup();
+  root.innerHTML=`<div class="walk-screen ${view==='walk'?'walk-fps':'walk-plan'} ${enhancedWalk()?'walk-immersive':''} ${walkPlacing?'walk-placing':''} ${walkSettingsOpen?'walk-settings-open':''}"><header class="walk-header"><div class="walk-heading">${walkerIcon()}<div><strong>動線確認</strong><small>${publicDemo?'合成データ・個人情報入力禁止':'簡易動線確認・配置は変更しません'}</small></div></div><span id="walk-view-name" role="status" aria-live="polite">${walkViewName()}</span><div class="walk-view-tabs" ${new URLSearchParams(location.search).has('experimentalThree')?'hidden':''} role="group" aria-label="歩行の視点"><button id="walk-view-2d" aria-pressed="${view==='2d'}">${new URLSearchParams(location.search).has('experimentalThree')?'上から':'2D'}</button><button id="walk-view-fps" aria-pressed="${view==='walk'&&walkPerspective==='fps'}">${new URLSearchParams(location.search).has('experimentalThree')?'FPS':'3D'}</button>${new URLSearchParams(location.search).has('experimentalThree')?`<button id="walk-view-tps" aria-pressed="${view==='walk'&&walkPerspective==='tps'}">TPS</button>`:''}</div><button id="walk-household" class="family-button" aria-label="家族の動線確認" aria-haspopup="dialog">${family.length?`家族 ${family.length}人`:'家族'}</button><button class="walk-close" id="walk-exit" aria-label="配置モードに戻る">×</button></header><main class="walk-scene"><div class="canvas-stage mode-walk ${walkPlacing?'placing':''}">${stageContent}</div></main>${walkHud()}<div id="live-message" class="toast" role="status" aria-live="polite"></div></div>`;
   bindWalkEvents();bindFpsControls();bindCanvasNavigation();applyCanvasViewport();
-  if(!walkPlacing&&new URLSearchParams(location.search).has('experimentalThree'))openExperimentalWalk();
+  if(enhancedWalk())updateWalkViewLabel();
+  if(useWebgl)openExperimentalWalk();
   root.querySelector('.canvas-stage')?.addEventListener('click',event=>{
     if(walkPlacing&&view==='2d'){const svg=root.querySelector('.room-canvas');if(svg&&event.target.closest('.floor-shape,.floor-covering'))placeWalker(event,svg);else announce('空いている床面を選んでください',true);}
   });
@@ -932,7 +967,7 @@ function selectionMarkup() {
   if (placementType) return `<div class="placement-bar" role="status"><strong>${escapeHtml(prettyType(placementType))}を配置</strong><span>床面をタップ / クリック</span><button id="place-center">中央に追加</button><button id="cancel-placement" aria-label="配置を取消">×</button></div>`;
   const slot = selectedEffectiveSlot();
   if (!slot) return '';
-  return `<div class="selection-bar" aria-label="選択中の家具"><div><strong>${escapeHtml(prettyType(slot.type))}</strong><small class="selection-metrics">${slot.dimensions.widthMm??'不明'} × ${slot.dimensions.depthMm??'不明'} mm · ${(slot.pose.yawMilliDeg||0)/1000}°${slot.dimensionSource==='product'?' · 寸法固定':''}</small><small class="selection-preview" role="status" hidden></small></div><button id="quick-rotate" aria-label="15度回転">${toolIcon('rotate')}<span>回転</span></button><button data-panel-open="details" aria-label="家具の詳細設定">詳細</button><button data-panel-open="products" aria-label="家具の商品候補">商品</button><button id="clear-selection" aria-label="選択を解除">×</button></div>`;
+  return `<div class="selection-bar" aria-label="選択中の家具"><div><strong>${escapeHtml(prettyType(slot.type))}</strong><small class="selection-metrics">${slot.dimensions.widthMm??'不明'} × ${slot.dimensions.depthMm??'不明'} mm · ${(slot.pose.yawMilliDeg||0)/1000}°${slot.dimensionSource==='product'?' · 寸法固定':''}</small><small class="selection-preview" role="status" hidden></small></div><button id="quick-rotate" aria-label="15度回転">${toolIcon('rotate')}<span>回転</span></button><button data-panel-open="details" aria-label="家具の詳細設定">詳細</button><button data-panel-open="products" aria-label="家具の商品候補">商品</button><button id="quick-delete" class="delete-furniture" aria-label="家具を削除">${toolIcon('trash')}<span>削除</span></button><button id="clear-selection" aria-label="選択を解除">×</button></div>`;
 }
 
 let experimentalViewport=null, experimentalGeneration=0, experimentalEnabled=false, experimentalCamera=null, experimentalPlanId=null;
@@ -1115,6 +1150,7 @@ function deleteSelected() {
     target.body.slots=target.body.slots.filter(slot=>slot.id!==draft.selection.slotId);
     draft.selection.slotId=null;
   });
+  announce('家具を削除しました。元に戻すこともできます');
 }
 function placementCoordinates(event,svg){
   if(!svg.classList.contains('isometric'))return localCoordinates(event,svg);
@@ -1199,22 +1235,23 @@ function bindWalkEvents(){
   // a compatibility click. Handle a short deliberate tap; mouse/keys keep click.
   const tapControl=(id,activate)=>{
     const control=root.querySelector(id);if(!control)return;
-    control.addEventListener('click',()=>{if(!control.disabled)activate();});
+    let touchHandled=0;
+    control.addEventListener('click',e=>{if(e.detail!==0&&performance.now()-touchHandled<600&&touchHandled)return;if(!control.disabled)activate();});
     let tap=null;
-    control.addEventListener('pointerdown',e=>{if(e.pointerType==='touch'&&!control.disabled)tap={id:e.pointerId,x:e.clientX,y:e.clientY};});
+    control.addEventListener('pointerdown',e=>{if(e.pointerType==='touch'&&!control.disabled)tap={id:e.pointerId,x:e.clientX,y:e.clientY};else touchHandled=0;});
     control.addEventListener('pointercancel',()=>tap=null);
     control.addEventListener('pointerup',e=>{
       if(tap?.id!==e.pointerId)return;
       const travel=Math.hypot(e.clientX-tap.x,e.clientY-tap.y);tap=null;
-      if(travel<12){e.preventDefault();requestAnimationFrame(()=>{if(control.isConnected&&!control.disabled)activate();});}
+      if(travel<12){e.preventDefault();touchHandled=performance.now();if(control.isConnected&&!control.disabled)activate();}
     });
   };
   tapControl('#walk-action',toggleWalkAction);
-  tapControl('#walk-perspective',()=>{stopWalkHold();if(new URLSearchParams(location.search).has('experimentalThree')){if(view==='2d'){view='walk';walkPerspective='fps';}else if(walkPerspective==='fps'){walkPerspective='tps';}else{view='2d';}}else if(view==='2d'){startWalk('walk');return;}else{walkPerspective=walkPerspective==='fps'?'tps':'fps';}render();});
+  tapControl('#walk-perspective',cycleWalkView);
   root.querySelector('#walk-exit')?.addEventListener('click',endWalk);
   root.querySelector('#walk-household')?.addEventListener('click',()=>{stopWalkHold();if(new URLSearchParams(location.search).has('experimentalThree'))openFamilyDialog();else openHouseholdPanel(currentWalkWorld(),currentPlan().body,effectiveLayout());});
   root.querySelector('#walk-settings')?.addEventListener('click',()=>{stopWalkHold();walkSettingsOpen=!walkSettingsOpen;render();});
-  root.querySelector('#cancel-walk-placement')?.addEventListener('click',()=>{walkPlacing=false;render();});
+  root.querySelector('#cancel-walk-placement')?.addEventListener('click',()=>{walkPlacing=false;if(enhancedWalk()){view='walk';walkPerspective='tps';}render();});
   root.querySelector('#trail-visible')?.addEventListener('change',e=>{trailVisible=e.target.checked;render();});
   root.querySelector('#clear-walk-trail')?.addEventListener('click',()=>{const a=avatarForLayout();walkTrail=a?[{xMm:a.xMm,zMm:a.zMm}]:[];render();});
   root.querySelector('#walk-body-form')?.addEventListener('submit',event=>{
@@ -1260,6 +1297,7 @@ function bindEvents() {
   document.querySelector('#chair-tuck')?.addEventListener('click',()=>slideSelectedChair('tuck'));
   document.querySelector('#chair-pull')?.addEventListener('click',()=>slideSelectedChair('pull'));
   document.querySelector('#quick-rotate')?.addEventListener('click',()=>moveSelected('r',100));
+  document.querySelector('#quick-delete')?.addEventListener('click',deleteSelected);
   document.querySelector('#clear-selection')?.addEventListener('click',()=>selectOnly(draft=>{draft.selection.slotId=null;}));
   document.querySelector('#place-center')?.addEventListener('click',()=>placeFurnitureAt(null));
   document.querySelector('#cancel-placement')?.addEventListener('click',()=>{placementType=null;render();});
@@ -1551,7 +1589,7 @@ function moveSelected(key, step) {
 
 function keyHandler(event) {
   if (document.querySelector('dialog[open]')) return;
-  if (event.key==='Escape') {if(document.pointerLockElement===lockedLook&&lockedLook){event.preventDefault();stopWalkHold();releaseMouseLook();return;}if(cancelSelectionEdit){cancelSelectionEdit();return;}if(cancelFurnitureDrop){cancelFurnitureDrop();return;}if(cancelPersonDrop){cancelPersonDrop();return;}if(walkSettingsOpen){walkSettingsOpen=false;render();}else if(activePanel)closePanel();else if(walkPlacing){walkPlacing=false;render();}else if(canvasMode==='walk')endWalk();else if(placementType){placementType=null;render();}else if(focusView){focusView=false;render();} return;}
+  if (event.key==='Escape') {if(document.pointerLockElement===lockedLook&&lockedLook){event.preventDefault();stopWalkHold();releaseMouseLook();return;}if(cancelSelectionEdit){cancelSelectionEdit();return;}if(cancelFurnitureDrop){cancelFurnitureDrop();return;}if(cancelPersonDrop){cancelPersonDrop();return;}if(walkSettingsOpen){walkSettingsOpen=false;render();}else if(activePanel)closePanel();else if(walkPlacing){walkPlacing=false;if(enhancedWalk()){view='walk';walkPerspective='tps';}render();}else if(canvasMode==='walk')endWalk();else if(placementType){placementType=null;render();}else if(focusView){focusView=false;render();} return;}
   if(cancelSelectionEdit){event.preventDefault();return;}
   const tag = document.activeElement?.tagName;
   const typing = ['INPUT','TEXTAREA','SELECT'].includes(tag) || document.activeElement?.isContentEditable;
