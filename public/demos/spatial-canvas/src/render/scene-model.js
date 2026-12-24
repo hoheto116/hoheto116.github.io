@@ -10,7 +10,7 @@ export function buildSceneModel(plan,layout){
  for(const slot of layout.slots??[])for(const c of occupiedComponents(slot)){
   const d=c.dimensions??{},p=c.slot.pose;
   if(![d.widthMm,d.depthMm,d.heightMm].every(v=>Number.isFinite(v)&&v>0)){unknown.push({slotId:slot.id,componentId:c.id});continue;}
-  furniture.push({slotId:slot.id,componentId:c.id,type:slot.type,appearance:slot.appearance,position:scenePoint(p.xMm,(c.yMm??0)+d.heightMm/2,p.zMm),size:scenePoint(d.widthMm,d.heightMm,d.depthMm),yaw:sceneYaw(p.yawMilliDeg??0)});
+  furniture.push({slotId:slot.id,componentId:c.id,type:slot.type,modelKey:slot.modelKey,appearance:slot.appearance,position:scenePoint(p.xMm,(c.yMm??0)+d.heightMm/2,p.zMm),size:scenePoint(d.widthMm,d.heightMm,d.depthMm),yaw:sceneYaw(p.yawMilliDeg??0)});
  }
  return {floors,walls,furniture,unknown};
 }

@@ -78,6 +78,8 @@ try{
   assert.equal(await page.locator('#walk-status,.walk-readout').count(),0,'no persistent clearance readout');
   await page.locator('#walk-settings').click();await page.locator('#walk-settings-dialog[open]').waitFor();
   assert.equal(await page.locator('#walk-settings-dialog').evaluate(e=>e.matches(':modal')),true);
+  assert.deepEqual(await page.locator('#walk-settings-dialog input[name="bodyPreset"]').evaluateAll(es=>es.map(e=>e.value)),['large','medium','small']);
+  assert.equal(await page.locator('#walk-settings-dialog #walk-place,#walk-settings-dialog #trail-visible').count(),0);
   await page.locator('#close-walk-settings').click();await page.locator('#walk-settings-dialog').waitFor({state:'detached'});
   const canvas=page.locator('.experimental-three-walk canvas');
   const pad=page.locator('#walk-joystick');
@@ -201,8 +203,9 @@ try{
   assert.equal(await page.locator('#walk-render-warning').isVisible(),false);
   // T25: empty plan, place outside the door sweep and exercise open/close.
   await page.locator('#walk-action').click();
-  await page.locator('#walk-settings').click();
-  await page.locator('#walk-place').click();
+  await page.locator('#walk-exit').click();
+  await page.locator('[data-view="2d"]').click();
+  await page.locator('#person-drop').click();
   const floor=page.locator('.room-canvas .floor-shape');
   await floor.waitFor();
   const pos=await floor.evaluate(e=>{

@@ -6,7 +6,8 @@ import {buildSceneModel} from './scene-model.js';
 export function furnitureVisualParts(f){
  const {x:w,y:h,z:d}=f.size,parts=[];
  const add=(name,x,y,z,width,height,depth,finish='body',shape='box')=>parts.push({name,x,y,z,width,height,depth,finish,shape});
- const whole=f.componentId===f.slotId;
+ const cornerMain=f.componentId.endsWith(':corner-main'),cornerReturn=f.componentId.endsWith(':corner-return');
+ const whole=f.componentId===f.slotId||cornerMain||cornerReturn;
  const slab=(name,y,height,finish='body')=>add(name,0,y,0,w,height,d,finish);
  const legs=(top,thickness,finish='frame')=>{
   const leg=Math.min(.06,w*.13,d*.13),height=top-thickness;
@@ -30,14 +31,19 @@ export function furnitureVisualParts(f){
   part('duvet',0,h/2-linen/2,long*.12,wide*.96,linen,long*.73,'body');
   const pillows=wide>=1.15?2:1;
   for(let i=0;i<pillows;i++)part('pillow',(i-(pillows-1)/2)*wide*.44,h/2-linen/2,-long*.35,wide*(pillows===2?.4:.66),linen,long*.21,'pillow');
+ }else if(cornerReturn&&f.type==='sofa'){
+  const feet=h*.09,base=h*.24,cushion=h*.23;
+  legs(feet,0);
+  add('chaise base',0,-h/2+feet+base/2,0,w*.96,base,d,'frame');
+  add('chaise cushion',0,-h/2+feet+base+cushion/2,0,w*.93,cushion,d*.98,'cushion');
  }else if(whole&&['sofa','armchair'].includes(f.type)){
   // Cushion seams, arms and back; visual only (the whole footprint remains occupied).
-  const arm=w*.13,back=d*.19,base=h*.24,feet=h*.09,cushion=h*.23;
+  const arm=Math.min(.12,w*.13),back=d*.19,base=h*.24,feet=h*.09,cushion=h*.23;
   legs(feet,0);
   add('base',0,-h/2+feet+base/2,0,w*.94,base,d*.94,'frame');
   add('back',0,h*.06,-d/2+back/2,w,h*.88,back,'body');
-  for(const side of [-1,1])add('arm',side*(w/2-arm/2),-h*.045,d*.025,arm,h*.66,d*.9,'body');
-  const seats=f.type==='sofa'?Math.max(2,Math.min(3,Math.round(w/.72))):1,span=w-2*arm;
+  for(const side of [-1,1])if(!cornerMain||side!==(f.modelKey?.endsWith(':left')?-1:1))add('arm',side*(w/2-arm/2),-h*.045,d*.025,arm,h*.66,d*.9,'body');
+  const seats=f.type==='sofa'?({two:2,three:3,four:4}[f.modelKey?.split(':')[1]]||Math.max(2,Math.min(4,Math.round(w/.72)))):1,span=w-2*arm;
   for(let i=0;i<seats;i++)add('seat cushion',(i-(seats-1)/2)*span/seats,-h/2+feet+base+cushion/2,d*.07,span/seats*.97,cushion,d*.76,'cushion');
  }else if(whole&&f.type==='bookshelf'){
   const side=Math.min(.035,w*.10),board=Math.min(.035,h*.09),rows=Math.max(2,Math.min(5,Math.floor(h/.34)));
@@ -94,7 +100,8 @@ export function furnitureVisualParts(f){
   for(let i=1;i<=steps;i++)add('ladder rung',0,-h/2+i*h/(steps+1),0,w*.75,rung,d-rail,'frame');
  }else if(f.type==='loftBed'&&f.componentId.endsWith(':deck')){
   add('deck',0,-h*.15,0,w,h*.7,d,'frame');
-  add('mattress',0,h*.35,0,w*.94,h*.3,d*.94,'mattress');
+  add('mattress',0,h*.30,0,w*.94,h*.2,d*.94,'mattress');
+  add('pillow',-w*.34,h*.45,0,w*.22,h*.1,d*.65,'pillow');
  }else add(f.componentId===f.slotId?'body':f.componentId.split(':')[1],0,0,0,w,h,d,f.componentId.includes(':leg:')?'frame':'body');
  return parts;
 }
