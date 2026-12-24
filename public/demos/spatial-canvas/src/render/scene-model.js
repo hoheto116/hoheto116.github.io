@@ -1,4 +1,4 @@
-import {occupiedComponents} from '../domain/geometry.js';
+import {occupiedComponents,windowAndOutletFaces} from '../domain/geometry.js';
 import {triangulateRoom,roomWallFaces} from './walkthrough-3d.js';
 import {scenePoint,sceneYaw} from './scene-coordinates.js';
 // Renderer-neutral descriptors; unknown dimensions are not silently fabricated.
@@ -12,5 +12,5 @@ export function buildSceneModel(plan,layout){
   if(![d.widthMm,d.depthMm,d.heightMm].every(v=>Number.isFinite(v)&&v>0)){unknown.push({slotId:slot.id,componentId:c.id});continue;}
   furniture.push({slotId:slot.id,componentId:c.id,type:slot.type,modelKey:slot.modelKey,appearance:slot.appearance,position:scenePoint(p.xMm,(c.yMm??0)+d.heightMm/2,p.zMm),size:scenePoint(d.widthMm,d.heightMm,d.depthMm),yaw:sceneYaw(p.yawMilliDeg??0)});
  }
- return {floors,walls,furniture,unknown};
+ return {floors,walls,furniture,unknown,fixtures:windowAndOutletFaces(plan).map(f=>({...f,points:f.points.map(v=>scenePoint(v.x,v.y,v.z))}))};
 }

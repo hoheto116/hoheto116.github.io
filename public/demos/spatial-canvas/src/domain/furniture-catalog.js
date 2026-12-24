@@ -21,7 +21,7 @@ export const furnitureCatalog = [
   ['refrigerator','冷蔵庫',650,700,1700,'#c2cacf','metal',['appliance']],
   ['washingMachine','洗濯機',620,650,1000,'#e0dfd7','metal',['appliance']],
   ['floorLamp','フロアライト',350,350,1500,'#d5bfa5','other',['appliance']],
-  ['television','テレビ（床置き）',1050,340,740,'#5a6668','metal',['appliance']],
+  ['television','テレビ',1050,340,740,'#5a6668','metal',['appliance']],
 ].map(([type,label,widthMm,depthMm,heightMm,color,material,categories])=>({type,label,widthMm,depthMm,heightMm,color,material,categories}));
 export function furnitureInCategory(category){
  return furnitureCatalog.filter(item=>item.categories.includes(category));
@@ -66,4 +66,41 @@ export function sofaSleepSurface(slot){
  const arm=Math.min(120,main.widthMm*.13),a=(slot.pose.yawMilliDeg||0)*Math.PI/180000;
  const x=main.x,z=main.z+main.depthMm*.07;
  return {xMm:slot.pose.xMm+x*Math.cos(a)+z*Math.sin(a),zMm:slot.pose.zMm-x*Math.sin(a)+z*Math.cos(a),widthMm:main.widthMm-2*arm,depthMm:main.depthMm*.76,supportY:Math.round(main.heightMm*.56)};
+}
+
+// Keep one swatch per color even when the catalog's default matches a named swatch.
+export function uniqueSwatches(defaultColor, palette){
+ const seen=new Set();
+ return [['標準色',defaultColor],...palette].filter(([,color])=>{
+  const key=color.toLowerCase();if(seen.has(key))return false;seen.add(key);return true;
+ });
+}
+// A television may be centered on a compatible TV stand; its base and orientation
+// are derived from the stand's current geometry. This is not a load rating.
+export function tvStandFits(tv,stand){
+ return tv?.type==='television'&&stand?.type==='tvStand'&&
+  [tv.dimensions?.widthMm,tv.dimensions?.depthMm,stand.dimensions?.widthMm,stand.dimensions?.depthMm,stand.dimensions?.heightMm].every(v=>Number.isFinite(v)&&v>0)&&
+  tv.dimensions.widthMm*.68<=stand.dimensions.widthMm&&tv.dimensions.depthMm<=stand.dimensions.depthMm;
+}
+export function tvStandAt(layout,tv,point){
+ return (layout?.slots||[]).filter(s=>tvStandFits(tv,s)&&!(layout.slots||[]).some(o=>o.id!==tv.id&&o.supportSlotId===s.id)).filter(s=>{
+  const a=(s.pose.yawMilliDeg||0)*Math.PI/180000,c=Math.cos(a),n=Math.sin(a),dx=point.xMm-s.pose.xMm,dz=point.zMm-s.pose.zMm;
+  return Math.abs(dx*c-dz*n)<=s.dimensions.widthMm/2&&Math.abs(dx*n+dz*c)<=s.dimensions.depthMm/2;
+ }).sort((a,b)=>Math.hypot(a.pose.xMm-point.xMm,a.pose.zMm-point.zMm)-Math.hypot(b.pose.xMm-point.xMm,b.pose.zMm-point.zMm))[0]||null;
+}
+export function attachTelevision(layout,tv,point){
+ if(tv?.type!=='television')return;
+ const stand=tvStandAt(layout,tv,point);
+ if(stand)tv.supportSlotId=stand.id;
+ else {delete tv.supportSlotId;tv.pose.yMm=0;}
+ syncTelevisionSupports(layout);
+}
+export function syncTelevisionSupports(layout){
+ for(const tv of layout?.slots||[]){
+  if(tv.type!=='television'||!tv.supportSlotId)continue;
+  const stand=layout.slots.find(s=>s.id===tv.supportSlotId);
+  if(!tvStandFits(tv,stand)){delete tv.supportSlotId;tv.pose.yMm=0;continue;}
+  Object.assign(tv.pose,{xMm:stand.pose.xMm,zMm:stand.pose.zMm,yMm:(stand.pose.yMm||0)+stand.dimensions.heightMm,yawMilliDeg:stand.pose.yawMilliDeg||0});
+ }
+ return layout;
 }
