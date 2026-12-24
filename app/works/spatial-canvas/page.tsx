@@ -1,6 +1,6 @@
 import Link from 'next/link';
 
-const demo = '/demos/spatial-canvas/index.html?v=immersive-351b610&experimentalThree=1';
+const demo = '/demos/spatial-canvas/index.html?v=immersive-64308b5&experimentalThree=1';
 
 export default function SpatialCanvasPage() {
   return <main>
