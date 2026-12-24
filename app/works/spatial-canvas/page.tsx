@@ -1,6 +1,6 @@
 import Link from 'next/link';
 
-const demo = '/demos/spatial-canvas/index.html?v=immersive-2378435&experimentalThree=1';
+const demo = '/demos/spatial-canvas/index.html?v=walk-3b1251f';
 
 export default function SpatialCanvasPage() {
   return <main>
@@ -39,7 +39,7 @@ export default function SpatialCanvasPage() {
         </figure>
       </div>
       <h2>2Dの動線確認と人物目線</h2>
-      <p>右上の人型を床面へドラッグすると、3D歩行専用画面が開きます。3Dを画面いっぱいに表示し、家族・終了・移動パッドなどの操作は半透明で重ねます。初期視点は後ろから。下部の「目線切替」で後ろから・上から・一人称視点を循環し、同じ3Dキャンバスで位置と向きを保ちます。スマートフォンではパッドの前後で前進・後退し、前後寄りの斜めでは向きを保って移動します。左右寄りの入力は押している間その場で旋回します。もう一方の指で画面をスワイプして見回せます。PCではWASDの同時押しとマウス視点で移動・見回しができます。身体幅・身長・目線の高さを設定でき、人物は家具や購入予算には加算されません。</p>
+      <p>右上の人型を床面へドラッグすると、3D歩行専用画面が開きます。3Dを画面いっぱいに表示し、家族・終了・移動パッドなどの操作は半透明で重ねます。初期視点は後ろから。下部の「目線切替」で後ろから・上から・一人称視点を循環し、同じ3Dキャンバスで位置と向きを保ちます。PC・スマートフォンとも新しい3D描画を標準とし、視点名は切替時に約1.7秒表示して消えます。スマートフォンではパッドの前後で前進・後退し、前後寄りの斜めでは向きを保って移動します。左右寄りの入力は押している間その場で旋回します。もう一方の指で画面をスワイプして見回せます。PCではWASDの同時押しとマウス視点で移動・見回しができます。身体幅・身長・目線の高さを設定でき、人物は家具や購入予算には加算されません。</p>
       <div className="screen-grid" aria-label="従来版の人物移動の操作例">
         <figure style={{ maxWidth: 300, marginInline: 'auto' }}>
           <img src="/images/spatial-canvas/demo-mobile-walk-2d.jpg?v=3f80d1f" alt="スマートフォンの歩行専用2D画面と独立した移動操作領域" width={390} height={844} style={{ width: '100%', height: 'auto' }} />
