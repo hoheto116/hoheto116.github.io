@@ -1,10 +1,10 @@
-import {clearance} from './walkthrough.js';
+import {clearance,escapeDoorWorld} from './walkthrough.js';
 
 // Experimental local simulation; no persistence, rendering or network.
 export function stepPeople(world, people, intents = {}) {
   const ids=new Set();
   for(const p of people){
-    if(typeof p.id!=='string'||!p.id||ids.has(p.id)||!Number.isFinite(p.body?.widthMm)||p.body.widthMm<=0||!Number.isFinite(p.body?.heightMm)||p.body.heightMm<=0||!clearance(world,p.body,p).ok)throw new Error('Invalid person');
+    if(typeof p.id!=='string'||!p.id||ids.has(p.id)||!Number.isFinite(p.body?.widthMm)||p.body.widthMm<=0||!Number.isFinite(p.body?.heightMm)||p.body.heightMm<=0||!clearance(escapeDoorWorld(world,p.body,p),p.body,p).ok)throw new Error('Invalid person');
     ids.add(p.id);
   }
   const next=people.map(p=>({...p,body:{...p.body}}));
@@ -18,7 +18,7 @@ export function stepPeople(world, people, intents = {}) {
     p.blocked=null;
     for(let i=1;i<=count;i++){
       const candidate={...p,xMm:start.xMm+dx*i/count,zMm:start.zMm+dz*i/count};
-      const result=clearance(world,p.body,candidate);
+      const result=clearance(escapeDoorWorld(world,p.body,p),p.body,candidate);
       if(!result.ok){p.blocked=result.reason;break;}
       if(next.some(q=>q.id!==p.id&&overlaps(candidate,q))){p.blocked='person';break;}
       p.xMm=candidate.xMm;p.zMm=candidate.zMm;

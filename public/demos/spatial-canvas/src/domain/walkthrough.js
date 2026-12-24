@@ -48,14 +48,14 @@ export function walkWorld(plan, layout, doorAngles=null) {
   return {vertices:plan?.vertices||[],ceilingMm:plan?.ceilingMm,obstacles,assumed};
 }
 export function clearance(world, person, position) {
-  const {xMm,zMm}=position,r=person.widthMm/2,v=world.vertices;
+  const {xMm,zMm}=position,r=person.widthMm/2,v=world.vertices,base=person.baseMm||0,top=base+person.heightMm;
   if(!Number.isFinite(xMm)||!Number.isFinite(zMm)||v.length<3||!pointInPolygon(position,v))return {ok:false,reason:'室外',clearanceMm:0};
-  if(Number.isFinite(world.ceilingMm)&&person.heightMm>world.ceilingMm)return {ok:false,reason:'天井',clearanceMm:0};
+  if(Number.isFinite(world.ceilingMm)&&top>world.ceilingMm)return {ok:false,reason:'天井',clearanceMm:0};
   let closest=Infinity;
   for(let i=0;i<v.length;i++)closest=Math.min(closest,distanceSegment(position,v[i],v[(i+1)%v.length]));
   if(closest+0.001<r)return {ok:false,reason:'壁',clearanceMm:Math.round(closest)};
   for(const b of world.obstacles){
-    if(b.yMm>=person.heightMm||b.yMm+b.heightMm<=0)continue;
+    if(b.yMm>=top||b.yMm+b.heightMm<=base)continue;
     const dx=xMm-b.xMm,dz=zMm-b.zMm,c=Math.cos(b.yaw),s=Math.sin(b.yaw);
     const localX=dx*c-dz*s,localZ=dx*s+dz*c;
     const d=Math.hypot(Math.max(Math.abs(localX)-b.widthMm/2,0),Math.max(Math.abs(localZ)-b.depthMm/2,0));
@@ -80,15 +80,23 @@ export function findWalkStart(world, person) {
   }
   return best;
 }
+// Door swings ignore people; an actor intersected by a moved leaf may walk out,
+ // but cannot enter an intersecting leaf again once clear.
+export function escapeDoorWorld(world,person,position){
+ const overlapping=world.obstacles.filter(b=>b.kind==='door'&&!clearance({...world,obstacles:[b]},person,position).ok);
+ return overlapping.length?{...world,obstacles:world.obstacles.filter(b=>!overlapping.includes(b))}:world;
+}
 export function walkStep(world, person, start, dx, dz) {
+  // Other obstacles and wall/ceiling constraints remain authoritative.
+  let activeWorld=escapeDoorWorld(world,person,start);
   const count=Math.max(1,Math.ceil(Math.hypot(dx,dz)/Math.max(15,Math.min(50,person.widthMm/8))));
-  let position={xMm:start.xMm,zMm:start.zMm}, result=clearance(world,person,position);
+  let position={xMm:start.xMm,zMm:start.zMm}, result=clearance(activeWorld,person,position);
   if(!result.ok)return {position,blocked:result.reason,clearanceMm:result.clearanceMm};
   for(let i=1;i<=count;i++){
     const next={xMm:Math.round(start.xMm+dx*i/count),zMm:Math.round(start.zMm+dz*i/count)};
-    const candidate=clearance(world,person,next);
+    const candidate=clearance(activeWorld,person,next);
     if(!candidate.ok)return {position,blocked:candidate.reason,clearanceMm:result.clearanceMm};
-    position=next;result=candidate;
+    position=next;result=candidate;activeWorld=escapeDoorWorld(world,person,position);
   }
   return {position,blocked:null,clearanceMm:result.clearanceMm};
 }
@@ -132,25 +140,35 @@ export function poseOption(world,layout,body,avatar){
   const options=[];
   for(const slot of layout.slots||[]){
     const d=slot.dimensions||{};
-    if(!['chair','bed'].includes(slot.type)||![d.widthMm,d.depthMm,d.heightMm].every(n=>Number.isFinite(n)&&n>0)||slot.pose.yMm!==0)continue;
-    const chair=slot.type==='chair',a=(slot.pose.yawMilliDeg||0)*Math.PI/180000;
-    if(chair&&(!openFurniture(slot)||d.widthMm<body.widthMm*.7||d.depthMm<body.widthMm*.65))continue;
-    if(!chair&&(Math.max(d.widthMm,d.depthMm)<body.heightMm||Math.min(d.widthMm,d.depthMm)<body.widthMm||d.heightMm>900))continue;
-    const approaches=chair?[[0,d.depthMm/2+body.widthMm/2+30],[d.widthMm/2+body.widthMm/2+30,0],[-d.widthMm/2-body.widthMm/2-30,0]]:[[d.widthMm/2+body.widthMm/2+30,0],[-d.widthMm/2-body.widthMm/2-30,0],[0,d.depthMm/2+body.widthMm/2+30],[0,-d.depthMm/2-body.widthMm/2-30]];
+    if(!['chair','sofa','armchair','bed','loftBed'].includes(slot.type)||![d.widthMm,d.depthMm,d.heightMm].every(n=>Number.isFinite(n)&&n>0)||slot.pose.yMm!==0)continue;
+    const chair=['chair','sofa','armchair'].includes(slot.type),soft=slot.type!=='chair'&&chair,loft=slot.type==='loftBed',a=(slot.pose.yawMilliDeg||0)*Math.PI/180000;
+    if(chair&&((!soft&&!openFurniture(slot))||d.widthMm*(soft?.74:1)<body.widthMm*.9||d.depthMm*(soft?.76:1)<body.widthMm*.65||d.heightMm>1200))continue;
+    if(!chair&&(Math.max(d.widthMm,d.depthMm)<body.heightMm||Math.min(d.widthMm,d.depthMm)<body.widthMm||(!loft&&d.heightMm>900)))continue;
+    const pad=body.widthMm/2+30;
+    // Soft seating is approached from the open front; the loft ladder is on local -X.
+    const approaches=loft?[[-d.widthMm/2-pad,0]]:soft?[[0,d.depthMm/2+pad]]:chair?[[0,d.depthMm/2+pad],[d.widthMm/2+pad,0],[-d.widthMm/2-pad,0]]:[[d.widthMm/2+pad,0],[-d.widthMm/2-pad,0],[0,d.depthMm/2+pad],[0,-d.depthMm/2-pad]];
+    const deck=loft?occupiedComponents(slot).find(c=>c.id===slot.id+':deck'):null;
+    if(loft&&(!deck||d.widthMm<d.depthMm))continue; // ladder is at the short end of the standard model
     for(const [x,z] of approaches){
       const approach=offset(slot,x,z),dist=distance(avatar,approach);
       if(dist>650||!clearance(world,body,approach).ok)continue;
-      const path=walkStep(world,body,avatar,approach.xMm-avatar.xMm,approach.zMm-avatar.zMm);
-      if(path.blocked)continue;
-      const supportY=chair?seatHeight(slot):d.heightMm, eyeMm=supportY+(chair?Math.round(body.eyeMm*.60):150),heightMm=chair?eyeMm+100:supportY+250;
+      if(walkStep(world,body,avatar,approach.xMm-avatar.xMm,approach.zMm-avatar.zMm).blocked)continue;
+      const supportY=chair?(soft?Math.round(d.heightMm*.56):seatHeight(slot)):loft?deck.yMm+deck.dimensions.heightMm:d.heightMm;
+      const eyeMm=supportY+(chair?Math.round(body.eyeMm*.60):150),heightMm=chair?eyeMm+100:supportY+250;
       if(Number.isFinite(world.ceilingMm)&&heightMm>world.ceilingMm)continue;
       const other={...world,obstacles:world.obstacles.filter(b=>b.id!==slot.id)};
-      // Body clearance at and along support (conservative vertical check).
-      const yaw=chair?a:(d.depthMm>=d.widthMm?a:a+Math.PI/2),center=offset(slot,0,0);
+      const yaw=chair?a:(d.depthMm>=d.widthMm?a:a+Math.PI/2),center=offset(slot,0,soft?d.depthMm*.07:0);
       const extent=chair?0:Math.max(0,(body.heightMm-body.widthMm)/2);
-      const probe={widthMm:body.widthMm,heightMm};
-      if(chair?!clearance(other,probe,center).ok:!clearance(other,probe,center).ok||[-1,1].some(sign=>walkStep(other,probe,center,Math.sin(yaw)*extent*sign,Math.cos(yaw)*extent*sign).blocked))continue;
-      options.push({kind:chair?'sit':'bed',label:chair?'座る':'ベッドで寝る',slotId:slot.id,center,approach,eyeMm,supportY,yaw,pitch:chair?-.12:.90,dist});
+      const probe=loft?{widthMm:body.widthMm,baseMm:supportY,heightMm:250}:{widthMm:body.widthMm,heightMm};
+      if(!clearance(other,probe,center).ok||(!chair&&[-1,1].some(sign=>walkStep(other,probe,center,Math.sin(yaw)*extent*sign,Math.cos(yaw)*extent*sign).blocked)))continue;
+      // Check the approach and the elevated transfer independently of furniture below the deck.
+      if(loft){
+        const ladderTop=offset(slot,-d.widthMm/2+Math.min(70,Math.round(Math.min(d.widthMm,d.depthMm)*.08)),0);
+        if(!clearance(other,{widthMm:body.widthMm,heightMm:supportY+250},approach).ok||
+          walkStep(other,probe,ladderTop,center.xMm-ladderTop.xMm,center.zMm-ladderTop.zMm).blocked||
+          walkStep(other,probe,approach,ladderTop.xMm-approach.xMm,ladderTop.zMm-approach.zMm).blocked)continue;
+      }
+      options.push({kind:chair?'sit':'bed',label:loft?'はしごを登る':chair?'座る':'ベッドで寝る',slotId:slot.id,center,approach,eyeMm,supportY,yaw,pitch:chair?-.12:.90,dist,...(loft?{loft:true,ladderYaw:a+Math.PI/2}: {})});
     }
   }
   if(options.length)return options.sort((a,b)=>a.dist-b.dist)[0];
@@ -159,18 +177,34 @@ export function poseOption(world,layout,body,avatar){
     return {kind:'floor',label:'床に寝転ぶ',center:{xMm:avatar.xMm,zMm:avatar.zMm},approach:{xMm:avatar.xMm,zMm:avatar.zMm},eyeMm:150,supportY:0,yaw:avatar.yaw,pitch:1.12};
   return null;
 }
-// Camera boom stays inside walkable space. Near a wall use a shorter, raised
-// offset; if there is no room for the boom, fall back to the eye camera.
+// A camera is a small 3D point, not a standing person. Check the actual
+// height of its boom, then shorten/raise it without switching the view mode.
 export function thirdPersonCamera(world,body,avatar,pose=null){
-  const height=pose?pose.eyeMm:body.eyeMm, ceiling=world.ceilingMm||2300;
-  const yaw=avatar.yaw,eye=Math.min(ceiling-80,height+500);
-  const probe={widthMm:140,heightMm:eye};
-  const center=pose&&pose.kind!=='floor'?pose.approach:avatar;
-  for(const length of [1550,1250,950,680,480]){
-    const target={xMm:Math.round(center.xMm-Math.sin(yaw)*length),zMm:Math.round(center.zMm-Math.cos(yaw)*length)};
-    if(!clearance(world,probe,target).ok||walkStep(world,probe,center,target.xMm-center.xMm,target.zMm-center.zMm).blocked)continue;
-    const dx=avatar.xMm-target.xMm,dz=avatar.zMm-target.zMm;
-    return {...target,eyeMm:eye,yaw:Math.atan2(dx,dz),pitch:Math.atan2(Math.max(250,height*.66)-eye,Math.hypot(dx,dz)),thirdPerson:true};
+  const ceiling=world.ceilingMm||2300,yaw=avatar.yaw,base=pose?.supportY||0;
+  const targetY=pose?.kind==='bed'||pose?.kind==='floor'?base+180:pose?.kind==='sit'?base+body.heightMm*.26:base+body.heightMm*.52;
+  const radius=65, maxEye=ceiling-radius;
+  const aim={xMm:avatar.xMm,zMm:avatar.zMm};
+  const free=(x,z,y,ignoreSupport=false)=>y>radius&&y<=maxEye&&clearance({...world,obstacles:ignoreSupport?world.obstacles.filter(b=>b.id!==pose?.slotId):world.obstacles},{widthMm:radius*2,baseMm:y-radius,heightMm:radius*2},{xMm:x,zMm:z}).ok;
+  const model=(x,z,eye)=>({xMm:Math.round(x),zMm:Math.round(z),eyeMm:Math.round(eye),yaw:Math.atan2(avatar.xMm-x,avatar.zMm-z),pitch:Math.atan2(targetY-eye,Math.hypot(avatar.xMm-x,avatar.zMm-z)),thirdPerson:true});
+  const elevated=Math.min(maxEye,Math.max((pose?.eyeMm??body.eyeMm)+500,targetY+600));
+  // Keep the rear axis when possible: a shorter, higher camera still matches
+  // movement controls. Try side offsets only if the wall is immediately behind.
+  for(const [length,angle] of [[1550,0],[1250,0],[950,0],[680,0],[480,0],[300,0],[180,0],[300,.60],[300,-.60],[180,.80],[180,-.80],[100,0],[65,0]]){
+    for(const eye of [elevated,maxEye]){
+      const x=aim.xMm-Math.sin(yaw+angle)*length,z=aim.zMm-Math.cos(yaw+angle)*length;
+      if(!free(x,z,eye))continue;
+      let clear=true;
+      for(let t=.16;t<1;t+=.12)if(!free(aim.xMm+(x-aim.xMm)*t,aim.zMm+(z-aim.zMm)*t,targetY+(eye-targetY)*t,true)){clear=false;break;}
+      if(clear)return model(x,z,eye);
+    }
   }
-  return {...avatar,eyeMm:height,thirdPerson:false};
+  // Last resort: a near-overhead shot, still rendering the character. The
+  // validity of walking and furniture placement does not depend on the camera.
+  for(const angle of [0,Math.PI/2,-Math.PI/2,Math.PI])for(const length of [100,65,20]){
+    const x=aim.xMm-Math.sin(yaw+angle)*length,z=aim.zMm-Math.cos(yaw+angle)*length;
+    if(free(x,z,maxEye))return model(x,z,maxEye);
+  }
+  // Very low ceiling or an actor tucked under a loft: view from above the
+  // roofless scene instead of invisibly reverting to first person.
+  return {...model(aim.xMm-Math.sin(yaw)*350,aim.zMm-Math.cos(yaw)*350,ceiling+650),cutawayTarget:{...aim,yMm:targetY}};
 }

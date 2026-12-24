@@ -88,6 +88,13 @@ export function furnitureVisualParts(f){
   const edge=Math.min(w,d)*.024;
   for(const x of [-1,1])add('border',x*(w/2-edge/2),h*.40,0,edge,h*.20,d,'panel');
   for(const z of [-1,1])add('border',0,h*.40,z*(d/2-edge/2),w,h*.20,edge,'panel');
+ }else if(f.type==='loftBed'&&f.componentId.endsWith(':ladder')){
+  const rail=Math.min(.055,w*.45,d*.12),rung=Math.min(.045,h*.085),steps=Math.max(3,Math.round(h/.25));
+  for(const side of [-1,1])add('ladder rail',0,0,side*(d/2-rail/2),w*.85,h,rail,'frame');
+  for(let i=1;i<=steps;i++)add('ladder rung',0,-h/2+i*h/(steps+1),0,w*.75,rung,d-rail,'frame');
+ }else if(f.type==='loftBed'&&f.componentId.endsWith(':deck')){
+  add('deck',0,-h*.15,0,w,h*.7,d,'frame');
+  add('mattress',0,h*.35,0,w*.94,h*.3,d*.94,'mattress');
  }else add(f.componentId===f.slotId?'body':f.componentId.split(':')[1],0,0,0,w,h,d,f.componentId.includes(':leg:')?'frame':'body');
  return parts;
 }

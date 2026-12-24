@@ -680,3 +680,20 @@ body.walk-mode-active>.demo-banner{display:none}
 .product-search small{font-size:11px;color:#75817a}
 .commerce-products .product-search{margin-top:0}
 .commerce-products .product-list{margin-bottom:18px}
+
+/* Walk controls stay on the edge; detailed settings are in a native modal. */
+.walk-header .walk-settings-trigger{width:44px;min-width:44px;display:grid;place-items:center;padding:6px;border-radius:10px}
+.walk-settings-trigger svg{width:22px;height:22px}
+.walk-settings-dialog{width:min(420px,calc(100vw - 28px));max-height:calc(100dvh - 30px);overflow:auto;border:1px solid #d9e1d8;border-radius:16px;background:#fffefa;color:#263d3a;padding:18px;box-shadow:0 18px 45px #17272350}
+.walk-settings-dialog::backdrop{background:#17272373;backdrop-filter:blur(3px)}
+.walk-settings-dialog .walk-settings-content{display:grid;gap:14px}
+.walk-settings-dialog .walk-body-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:end;gap:10px}
+.walk-settings-dialog label{display:flex;flex-direction:column;gap:5px;font-size:13px}
+.walk-settings-dialog input[type=number]{width:100%;box-sizing:border-box;min-height:42px;border:1px solid #cdd7cc;border-radius:8px;padding:6px 8px;background:#fff}
+.walk-settings-dialog button:not(.icon-button){min-height:42px;border:1px solid #cbd8cd;border-radius:8px;background:#edf3ed;color:#365449;font-weight:650;padding:6px 9px;cursor:pointer}
+.walk-settings-dialog .walk-trail-tools{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.walk-settings-dialog .walk-trail-tools label{flex-direction:row;align-items:center;min-height:42px}
+.walk-settings-dialog .walk-setting-note{line-height:1.5;color:#65776b;font-size:12px}
+.walk-immersive .toast.error{background:#402a25dd;border:1px solid #f3be9b62;color:#fff;border-radius:20px;box-shadow:none;padding:8px 14px;font-size:12px;bottom:calc(190px + env(safe-area-inset-bottom));pointer-events:none}
+@media(max-width:360px){.walk-header .walk-settings-trigger{width:40px;min-width:40px}.walk-immersive .walk-heading .person-mascot{display:none}}
+@media(max-height:500px) and (orientation:landscape){.walk-immersive .toast.error{bottom:calc(110px + env(safe-area-inset-bottom))}}

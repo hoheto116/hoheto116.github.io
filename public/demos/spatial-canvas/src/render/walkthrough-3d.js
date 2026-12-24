@@ -93,18 +93,18 @@ export function perspectiveMarkup(plan,layout,person,colorFor,focal=455,actor=nu
       const p={xMm:avatar.xMm+x*Math.cos(yaw)+z*Math.sin(yaw),zMm:avatar.zMm-x*Math.sin(yaw)+z*Math.cos(yaw),yawMilliDeg:yaw*180000/Math.PI};
       drawBox({slot:{pose:p},yMm:y,dimensions:{widthMm:width,depthMm:depth,heightMm:height}},color,'avatar');
     };
-    if(pose&&pose.kind!=='sit'){
+    if(pose&&pose.kind!=='sit'&&pose.kind!=='climb'){
       addPart(0,-h*.38,base+40,w*.48,h*.20,180,'#e9bc97');
       addPart(0,-h*.06,base+25,w*.76,h*.45,200,'#50826e');
       for(const side of [-1,1])addPart(side*w*.19,h*.31,base+20,w*.35,h*.30,145,'#344e49');
     }else{
-      const sit=pose?.kind==='sit',hip=sit?base:h*.46,torso=h*.34,head=h*.14;
+      const sit=pose?.kind==='sit',hip=sit?base:base+h*.46,torso=h*.34,head=h*.14;
       addPart(0,0,hip,w*.69,w*.45,torso,'#50826e');
       addPart(0,0,hip+torso,w*.47,w*.43,head,'#e9bc97');
       for(const side of [-1,1]){
         addPart(side*w*.40,0,hip+h*.04,w*.19,w*.23,h*.29,'#47745f');
         if(sit){addPart(side*w*.19,h*.16,base,w*.30,h*.32,h*.12,'#344e49');addPart(side*w*.19,h*.28,Math.max(0,base-h*.32),w*.29,w*.27,Math.min(base,h*.32),'#344e49');}
-        else addPart(side*w*.19,0,0,w*.31,w*.34,hip,'#344e49');
+        else addPart(side*w*.19,0,base,w*.31,w*.34,hip-base,'#344e49');
       }
     }
   }
