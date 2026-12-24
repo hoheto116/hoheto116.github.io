@@ -20,7 +20,7 @@ export function validateFloorPlan(plan) {
   const errors = [];
   const vertices = plan?.vertices || [];
   if (vertices.length < 3) errors.push('輪郭には3点以上必要です');
-  if (vertices.some((p) => !Number.isFinite(p.xMm) || !Number.isFinite(p.zMm))) errors.push('頂点座標は整数mmで入力してください');
+  if (vertices.some((p) => !Number.isInteger(p.xMm) || !Number.isInteger(p.zMm))) errors.push('頂点座標は整数mmで入力してください');
   if (new Set(vertices.map((p) => p.id)).size !== vertices.length) errors.push('頂点IDが重複しています');
   for (let i = 0; i < vertices.length; i++) {
     const a = vertices[i], b = vertices[(i + 1) % vertices.length];
@@ -39,7 +39,7 @@ export function validateFloorPlan(plan) {
   for (const opening of openings) {
     const wall = plan.walls?.find((item) => item.id === opening.wallId);
     const a = vertices.find((p) => p.id === wall?.startVertexId), b = vertices.find((p) => p.id === wall?.endVertexId);
-    if (!wall || !a || !b || !Number.isFinite(opening.widthMm) || opening.widthMm <= 0 || opening.offsetMm < 0 || opening.offsetMm + opening.widthMm > Math.hypot(b.xMm - a.xMm, b.zMm - a.zMm) + EPSILON_MM) errors.push(`開口 ${opening.id} が壁の範囲外です`);
+    if (!wall || !a || !b || !Number.isFinite(opening.widthMm) || opening.widthMm <= 0 || !Number.isFinite(opening.offsetMm) || opening.offsetMm < 0 || opening.offsetMm + opening.widthMm > Math.hypot(b.xMm - a.xMm, b.zMm - a.zMm) + EPSILON_MM) errors.push(`開口 ${opening.id} が壁の範囲外です`);
     if (Number.isFinite(plan.ceilingMm) && Number.isFinite(opening.topMm) && opening.topMm > plan.ceilingMm) errors.push(`開口 ${opening.id} が天井高を超えています`);
   }
   for (let i = 0; i < openings.length; i++) for (let j = i + 1; j < openings.length; j++) {
