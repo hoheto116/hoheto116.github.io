@@ -1,4 +1,5 @@
 // All persistent geometry uses integer mm. Camera and exploratory avatar state are transient.
+import {doorFrames,doorLeaf} from './door-swing.js';
 import { occupiedComponents, pointInPolygon, floorCovering, openFurniture, seatHeight } from './geometry.js';
 
 export const DEFAULT_BODY = Object.freeze({ widthMm: 500, heightMm: 1700, eyeMm: 1550 });
@@ -27,7 +28,7 @@ export function bodyConfig(value={}) {
 }
 // Unmeasured dimensions are represented by the same visual-only boxes as the editor;
 // they prevent a claim that the simulation has verified clearance.
-export function walkWorld(plan, layout) {
+export function walkWorld(plan, layout, doorAngles=null) {
   const obstacles=[]; let assumed=!Number.isFinite(plan?.ceilingMm);
   for(const slot of layout?.slots||[]){
     if(floorCovering(slot))continue;
@@ -39,6 +40,10 @@ export function walkWorld(plan, layout) {
         widthMm:d.widthMm>0?d.widthMm:400,depthMm:d.depthMm>0?d.depthMm:400,heightMm:d.heightMm>0?d.heightMm:500,
         yaw:((pose.yawMilliDeg||0)/1000)*Math.PI/180});
     }
+  }
+  if(doorAngles)for(const frame of doorFrames(plan)){
+    const leaf=doorLeaf(frame,doorAngles[frame.id]||0);
+    obstacles.push({id:'door:'+frame.id,kind:'door',...leaf.pose,...leaf.dimensions,yaw:leaf.pose.yawMilliDeg*Math.PI/180000});assumed=true;
   }
   return {vertices:plan?.vertices||[],ceilingMm:plan?.ceilingMm,obstacles,assumed};
 }
@@ -55,7 +60,7 @@ export function clearance(world, person, position) {
     const localX=dx*c-dz*s,localZ=dx*s+dz*c;
     const d=Math.hypot(Math.max(Math.abs(localX)-b.widthMm/2,0),Math.max(Math.abs(localZ)-b.depthMm/2,0));
     closest=Math.min(closest,d);
-    if(d+0.001<r)return {ok:false,reason:'家具',clearanceMm:Math.round(d)};
+    if(d+0.001<r)return {ok:false,reason:b.kind==='door'?'ドア':'家具',clearanceMm:Math.round(d)};
   }
   return {ok:true,reason:null,clearanceMm:Math.round(closest),assumed:world.assumed};
 }

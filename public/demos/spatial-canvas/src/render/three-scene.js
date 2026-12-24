@@ -1,3 +1,4 @@
+import {doorFrames,doorLeaf} from '../domain/door-swing.js';
 import {buildSceneModel} from './scene-model.js';
 
 // Visual proxies only: the original occupiedComponents remain authoritative
@@ -26,7 +27,7 @@ export function furnitureVisualParts(f){
  return parts;
 }
 // Inject Three.js so domain tests and the SVG fallback need no WebGL dependency.
-export function createThreeRoom(THREE,plan,layout,colorFor=()=>0xa87954){
+export function createThreeRoom(THREE,plan,layout,colorFor=()=>0xa87954,doorAngles={}){
  const model=buildSceneModel(plan,layout),group=new THREE.Group();
  const surface=(points,color)=>{const g=new THREE.BufferGeometry();const vertices=[];for(let i=1;i<points.length-1;i++)for(const p of [points[0],points[i],points[i+1]])vertices.push(p.x,p.y,p.z);g.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));g.computeVertexNormals();return new THREE.Mesh(g,new THREE.MeshStandardMaterial({color,side:THREE.DoubleSide}));};
  for(const f of model.floors){const mesh=surface(f,0xd7dace);mesh.receiveShadow=true;group.add(mesh);}
@@ -40,5 +41,13 @@ export function createThreeRoom(THREE,plan,layout,colorFor=()=>0xa87954){
    mesh.rotation.y=f.yaw;mesh.castShadow=true;mesh.receiveShadow=true;mesh.userData.slotId=f.slotId;mesh.userData.componentId=f.componentId;mesh.userData.visualPart=p.name;group.add(mesh);
   }
  }
- return {group,unknown:model.unknown,dispose(){group.traverse(o=>{o.geometry?.dispose();o.material?.dispose();});group.clear();}};
+ const doors=doorFrames(plan).map(frame=>{
+  const leaf=doorLeaf(frame,0),d=leaf.dimensions;
+  const mesh=new THREE.Mesh(new THREE.BoxGeometry(d.widthMm/1000,d.heightMm/1000,d.depthMm/1000),new THREE.MeshStandardMaterial({color:0xad9276,roughness:.77}));
+  mesh.castShadow=true;mesh.receiveShadow=true;mesh.userData.doorId=frame.id;
+  group.add(mesh);return {frame,mesh};
+ });
+ const setDoors=angles=>{for(const {frame,mesh} of doors){const leaf=doorLeaf(frame,angles[frame.id]||0),p=leaf.pose;mesh.position.set(p.xMm/1000,(p.yMm+frame.heightMm/2)/1000,p.zMm/1000);mesh.rotation.y=p.yawMilliDeg*Math.PI/180000;}};
+ setDoors(doorAngles);
+ return {group,unknown:model.unknown,setDoors,dispose(){group.traverse(o=>{o.geometry?.dispose();o.material?.dispose();});group.clear();}};
 }
