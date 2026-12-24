@@ -89,6 +89,10 @@ export function furnitureVisualParts(f){
   add('stem',0,-h*.33,0,w*.09,h*.18,d*.12,'frame');
   add('screen housing',0,h*.11,0,w,h*.78,d*.14,'frame');
   add('screen',0,h*.11,d*.074,w*.96,h*.73,d*.008,'glass');
+ }else if(whole&&f.type==='arrivalBag'){
+  add('bag body',0,-h*.04,0,w,h*.92,d,'body');
+  add('front pocket',0,-h*.19,d*.44,w*.8,h*.38,d*.14,'panel');
+  add('handle',0,h*.46,0,w*.34,h*.08,d*.22,'hardware');
  }else if(whole&&f.type==='rug'){
   slab('woven base',0,h);
   const edge=Math.min(w,d)*.024;
@@ -111,6 +115,11 @@ export function createThreeRoom(THREE,plan,layout,colorFor=()=>0xa87954,doorAngl
  const surface=(points,color)=>{const g=new THREE.BufferGeometry();const vertices=[];for(let i=1;i<points.length-1;i++)for(const p of [points[0],points[i],points[i+1]])vertices.push(p.x,p.y,p.z);g.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));g.computeVertexNormals();return new THREE.Mesh(g,new THREE.MeshStandardMaterial({color,side:THREE.DoubleSide}));};
  for(const f of model.floors){const mesh=surface(f,0xd7dace);mesh.receiveShadow=true;group.add(mesh);}
  for(const w of model.walls){const mesh=surface(w,0xe4dfd2);mesh.receiveShadow=true;group.add(mesh);}
+ for(const f of model.fixtures){
+  const pane=surface(f.points,f.kind==='window'?0xa9cbd6:0xfaf7ee);group.add(pane);
+  const line=new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(f.points.map(v=>new THREE.Vector3(v.x,v.y,v.z))),new THREE.LineBasicMaterial({color:f.kind==='window'?0x557582:0x77776e}));group.add(line);
+  if(f.kind==='window'){const mid=(a,b)=>new THREE.Vector3((a.x+b.x)/2,(a.y+b.y)/2,(a.z+b.z)/2);group.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([mid(f.points[0],f.points[1]),mid(f.points[2],f.points[3])]),new THREE.LineBasicMaterial({color:0x557582})));} 
+ }
  for(const f of model.furniture){
   const color=new THREE.Color(colorFor(f.type,f.appearance)),c=Math.cos(f.yaw),s=Math.sin(f.yaw);
   for(const p of furnitureVisualParts(f)){

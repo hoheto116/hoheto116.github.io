@@ -1,6 +1,6 @@
 import Link from 'next/link';
 
-const demo = '/demos/spatial-canvas/index.html?v=direct-153d3dc';
+const demo = '/demos/spatial-canvas/index.html?v=living-f8b99e7';
 const image = '/images/spatial-canvas/';
 
 export default function SpatialCanvasPage() {
@@ -21,19 +21,19 @@ export default function SpatialCanvasPage() {
       <p>暮らしの空間づくりでは、家具の寸法、レイアウト、商品、購入予算を別々に検討する必要があります。Spatial Canvasは、それらをひとつの空間モデルで管理し、購入前に「この部屋でどう暮らせるか」を試せる体験を目指します。</p>
       <h2>想定の使い方</h2>
       <h3>1. 部屋に家具を配置する</h3>
-      <p>間取りを選び、家具ライブラリからドラッグ＆ドロップで配置。配置後に家具を選び、タイプや色をプレビュー付きの設定から変更。ハンドルで幅・奥行きや向きを調整し、干渉を確認できます。スマートフォンではカテゴリ別パレットからタップでも追加できます。</p>
+      <p>間取りを選び、家具ライブラリからドラッグ＆ドロップで配置。配置後に家具を選び、タイプや色をプレビュー付きの設定から変更。ハンドルで幅・奥行きや向きを調整し、干渉を確認できます。スマートフォンではカテゴリ別パレットからタップでも追加できます。テレビをテレビ台に載せ、ドア・窓・コンセントを壁面に配置して、家具との位置関係を検討できます。</p>
       <div className="screen-grid" aria-label="スマートフォンで家具を配置">
         <figure style={{maxWidth:300,marginInline:'auto'}}><img src={image+'portfolio-mobile-catalog.png'} alt="スマートフォンで家電と照明の家具パレットを開いた実画面" width={390} height={844} style={{width:'100%',height:'auto'}}/><figcaption>カテゴリから家具を選ぶ。</figcaption></figure>
         <figure style={{maxWidth:300,marginInline:'auto'}}><img src={image+'portfolio-mobile-selection.png'} alt="家具を選択し回転・詳細・削除を操作できる2D画面" width={390} height={844} style={{width:'100%',height:'auto'}}/><figcaption>選択枠からサイズや位置を調整。</figcaption></figure>
       </div>
       <h3>2. 人の目線で暮らしを試す</h3>
-      <p>人型を部屋に置いて歩行モードへ。後ろから・上から・一人称の視点で家具の間を移動し、椅子やソファに座る、ベッドや十分な長さのソファに寝る、ロフトベッドのはしごを登る、家族を呼ぶ、離れたドアを開閉するなどの動作を試せます。体格は人物アイコンとスライダーで調整。目線モードでも画面上の家具を直接タップして、タイプ・色・幅・奥行き・向きを編集できます。PCはキーボードとマウス、スマートフォンは移動パッドとスワイプで操作できます。</p>
+      <p>人型を部屋に置いて歩行モードへ。後ろから・上から・一人称の視点で家具の間を移動し、椅子やソファに座る、ベッドや十分な長さのソファに寝る、ロフトベッドのはしごを登る、入口付近に家族を呼び荷物を置く、離れたドアを開閉するなどの動作を試せます。体格は人物アイコンとスライダーで調整。目線モードでも画面上の家具を直接タップして、タイプ・色・幅・奥行き・向きを編集できます。PCはキーボードとマウス、スマートフォンは移動パッドとスワイプで操作できます。</p>
       <div className="screen-grid" aria-label="3D空間の人物目線">
         <figure style={{maxWidth:300,marginInline:'auto'}}><img src={image+'portfolio-mobile-tps.png'} alt="三人称視点で人物と部屋を確認するスマートフォンの3D画面" width={780} height={1688} style={{width:'100%',height:'auto'}}/><figcaption>後ろから — 人物と家具の位置関係。</figcaption></figure>
         <figure style={{maxWidth:300,marginInline:'auto'}}><img src={image+'portfolio-mobile-household.png'} alt="上からの視点で家族を呼び、同じ空間の3人と家具を確認したスマートフォン画面" width={780} height={1688} style={{width:'100%',height:'auto'}}/><figcaption>上から — 家族の動きと家具の位置関係を確認。</figcaption></figure>
       </div>
       <h3>3. 商品候補と購入費用を比較する</h3>
-      <p>検討中の家具に商品候補を登録し、寸法や価格を比較。配置案を複製して別の候補を採用し、元案を残したまま購入予定額を比較できます。登録済みの商品は商品名で検索できます。</p>
+      <p>検討中の家具に合わせてショップ検索を開き、気になった商品を候補に登録します。マイセットで購入予定・所有済みの家具と予算をまとめて管理し、配置案ごとに比較できます。ショップリンクは広告・アフィリエイト連携を想定した通常の検索リンクです。</p>
       <a className="button" href={demo}>自分で操作してみる →</a>
     </section>
     <section>
@@ -55,7 +55,7 @@ export default function SpatialCanvasPage() {
         <li><strong>住まい全体への拡張：</strong>複数の部屋と部屋間移動、端末間同期。</li>
         <li><strong>AI・生活設計との連携：</strong>画像からの配置案提案、Life Canvasと連携した購入予算の計画。</li>
       </ul>
-      <p>公開デモは合成サンプル・端末内保存型です。実際の商品検索・購入・クラウド同期は対象外です。家具形状、人体、ドアの開閉角度は近似であり、実物の適合や施工可否を保証するものではありません。実際の住所や個人情報は入力しないでください。</p>
+      <p>公開デモは合成サンプル・端末内保存型です。ショップ検索は外部サイトへの通常リンクです。自動商品取得・購入・広告配信・クラウド同期は対象外です。家具形状、人体、ドアの開閉角度は近似であり、実物の適合や施工可否を保証するものではありません。実際の住所や個人情報は入力しないでください。</p>
       <a className="button" href={demo}>操作デモを開く →</a>
     </section>
     <Link href="/#works">← 制作実績へ</Link>

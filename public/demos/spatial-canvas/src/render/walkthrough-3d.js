@@ -1,7 +1,7 @@
 // Dependency-free, small-room perspective preview. Near-plane clipping prevents
 // projection singularities; painter sorting is suitable for simple abstract boxes,
 // not a general-purpose occlusion/ray-tracing engine.
-import { occupiedComponents, signedArea } from '../domain/geometry.js';
+import { occupiedComponents, signedArea, windowAndOutletFaces } from '../domain/geometry.js';
 
 const V=(x,y,z)=>({x,y,z});
 const attr=v=>String(v??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
@@ -75,6 +75,7 @@ export function perspectiveMarkup(plan,layout,person,colorFor,focal=455,actor=nu
     const a=face[0],b=face[1],angle=Math.atan2(b.z-a.z,b.x-a.x);
     add(face,Math.abs(Math.cos(angle))>.65?'#e4dfd2':'#d6d9cd','wall');
   }
+  for(const f of windowAndOutletFaces(plan))add(f.points,f.kind==='window'?'#a9cbd6':'#fffefa','fixture');
   const drawBox=(component,color,kind='furniture',slotId=null)=>{
     const {bottom,top}=componentBox(component);
     // Each box face is shown only from its outward side. This avoids a far face
@@ -114,7 +115,7 @@ export function perspectiveMarkup(plan,layout,person,colorFor,focal=455,actor=nu
   // In a convex room every object inside the room is in front of the boundary
   // wall along any viewing ray. For concave rooms keep depth ordering of walls
   // and furniture; this remains an approximate painter, not a depth buffer.
-  const layer=f=>f.kind==='floor'||f.kind==='ceiling'?0:convex&&f.kind==='wall'?1:2;
+  const layer=f=>f.kind==='floor'||f.kind==='ceiling'?0:convex&&['wall','fixture'].includes(f.kind)?1:2;
   const order=faces.sort((a,b)=>layer(a)-layer(b)||b.depth-a.depth);
   const art=order.map(f=>`<polygon class="walk-face walk-${f.kind}${f.slotId&&f.slotId===selectedId?' walk-selected-face':''}" ${f.slotId?'data-slot="'+attr(f.slotId)+'"':''} points="${f.points}" fill="${f.fill}" stroke="${f.kind==='furniture'?'#ffffff66':f.kind==='wall'?'#bfc3b8':f.fill}" stroke-width="0.7"/>`).join('');
   return `<svg class="room-canvas walkthrough-svg" viewBox="0 0 850 580" preserveAspectRatio="xMidYMid slice" data-camera="${actor?'tps':'fps'}" role="img" aria-label="${actor?'三人称':'人物目線'}の簡易3Dウォークスルー"><rect width="850" height="580" fill="#b7c0bd"/>${art}${actor?'':'<g stroke="#fff" opacity=".8" pointer-events="none"><path d="M417 290h16 M425 282v16"/></g>'}</svg>`;

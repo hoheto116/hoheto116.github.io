@@ -37,7 +37,7 @@ export function validateFloorPlan(plan) {
     }
   }
   const openings = plan?.openings || [];
-  for (const opening of openings) {
+  for (const opening of [...openings,...(plan.outlets||[])]) {
     const wall = plan.walls?.find((item) => item.id === opening.wallId);
     const a = vertices.find((p) => p.id === wall?.startVertexId), b = vertices.find((p) => p.id === wall?.endVertexId);
     if (!wall || !a || !b || !Number.isFinite(opening.widthMm) || opening.widthMm <= 0 || !Number.isFinite(opening.offsetMm) || opening.offsetMm < 0 || opening.offsetMm + opening.widthMm > Math.hypot(b.xMm - a.xMm, b.zMm - a.zMm) + EPSILON_MM) errors.push(`開口 ${opening.id} が壁の範囲外です`);
@@ -62,7 +62,7 @@ export function normalizeFloorPlan(plan) {
     const previous = same || opposite;
     return { id: previous?.id || `w${i}`, startVertexId: vertex.id, endVertexId: next.id };
   });
-  if (reversed && priorWalls.length) for (const opening of copy.openings || []) {
+  if (reversed && priorWalls.length) for (const opening of [...(copy.openings||[]),...(copy.outlets||[])]) {
     const previous = priorWalls.find((wall) => wall.id === opening.wallId);
     if (!previous) continue;
     const replacement = copy.walls.find((wall) => wall.startVertexId === previous.endVertexId && wall.endVertexId === previous.startVertexId);
@@ -293,4 +293,49 @@ export function rotateFloorSlot(slot, start, end, snapMilliDeg=1000) {
 
 export function issuesForSlot(issues,slotId){
   return issues.filter(i=>i.targetId===slotId||String(i.targetId).split(',').includes(slotId));
+}
+
+// Wall-mounted fixtures share a stable wall ID and integer offset. Outlets are
+// separate from openings, so they never create a gap in the wall.
+export const fixtureLabels={hingedDoor:'ドア',window:'窓',outlet:'コンセント'};
+export function wallSpan(plan,wallId){
+ const wall=plan.walls?.find(w=>w.id===wallId),a=plan.vertices.find(v=>v.id===wall?.startVertexId),b=plan.vertices.find(v=>v.id===wall?.endVertexId);
+ if(!a||!b)return null;const length=Math.hypot(b.xMm-a.xMm,b.zMm-a.zMm);if(!(length>0))return null;
+ const ux=(b.xMm-a.xMm)/length,uz=(b.zMm-a.zMm)/length,sign=signedArea(plan.vertices)>=0?1:-1;
+ return {wall,a,b,length,ux,uz,nx:-uz*sign,nz:ux*sign};
+}
+export function wallFixturePoint(plan,item,offset=item.offsetMm+(item.widthMm||0)/2){
+ const w=wallSpan(plan,item.wallId);if(!w)return null;
+ return {xMm:w.a.xMm+w.ux*offset,zMm:w.a.zMm+w.uz*offset};
+}
+export function wallFixtures(plan){return [...(plan.openings||[]),...(plan.outlets||[])];}
+export function placeWallFixture(plan,kind,point,id,prior=null,maxDistance=450){
+ if(!Object.hasOwn(fixtureLabels,kind))return null;
+ const walls=(plan.walls||[]).map(w=>wallSpan(plan,w.id)).filter(Boolean).map(w=>{
+  const along=(point.xMm-w.a.xMm)*w.ux+(point.zMm-w.a.zMm)*w.uz;
+  const t=Math.max(0,Math.min(w.length,along));
+  return {...w,t,distance:Math.hypot(point.xMm-w.a.xMm-w.ux*t,point.zMm-w.a.zMm-w.uz*t)};
+ }).sort((a,b)=>a.distance-b.distance);
+ const w=walls[0];if(!w||w.distance>maxDistance)return null;
+ const ceiling=plan.ceilingMm??2500;
+ const defaults=kind==='hingedDoor'?{widthMm:800,bottomMm:0,topMm:Math.min(2000,ceiling),hinge:'start',swing:'inward',swingMilliDeg:90000}:kind==='window'?{widthMm:1200,bottomMm:Math.min(850,Math.round(ceiling*.4)),topMm:Math.min(2000,ceiling)}:{widthMm:90,bottomMm:250,topMm:330};
+ const item={...defaults,...prior,id,kind,wallId:w.wall.id};
+ if(w.length<item.widthMm||item.topMm>ceiling||item.topMm<=item.bottomMm)return null;
+ item.offsetMm=Math.round(Math.max(0,Math.min(w.length-item.widthMm,w.t-item.widthMm/2)));
+ // Do not allow an overlapping opening or an outlet inside the vertical extent of an opening.
+ const overlaps=wallFixtures(plan).some(o=>o.id!==id&&o.wallId===item.wallId&&
+   item.offsetMm<o.offsetMm+o.widthMm&&o.offsetMm<item.offsetMm+item.widthMm&&
+   (kind!=='outlet'&&o.kind!=='outlet'||(item.bottomMm<(o.topMm??ceiling)&&o.bottomMm<item.topMm)));
+ return overlaps?null:item;
+}
+export function windowAndOutletFaces(plan){
+ const result=[];
+ for(const item of wallFixtures(plan)){
+  if(!['window','outlet'].includes(item.kind))continue;
+  const w=wallSpan(plan,item.wallId);if(!w)continue;
+  const inset=item.kind==='outlet'?12:2;
+  const at=(off,y)=>({x:w.a.xMm+w.ux*off+w.nx*inset,y,z:w.a.zMm+w.uz*off+w.nz*inset});
+  result.push({kind:item.kind,id:item.id,points:[at(item.offsetMm,item.bottomMm),at(item.offsetMm+item.widthMm,item.bottomMm),at(item.offsetMm+item.widthMm,item.topMm),at(item.offsetMm,item.topMm)]});
+ }
+ return result;
 }

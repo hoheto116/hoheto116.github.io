@@ -25,15 +25,33 @@ export function prepareRevisionedWorkspace(workspace, lastSaved, makeId = (prefi
     });
     for (const doc of oldDocs.values()) archived.set(doc.revisionId, doc);
   };
+  const fixtureRebases=new Map();
   versionDocuments('floorPlans');
   for (const plan of next.floorPlans) {
     const previous = priorFloorPlans.get(plan.documentId);
     if (!previous || previous.revisionId === plan.revisionId) continue;
-    const geometry = (body) => JSON.stringify({ vertices: body.vertices, walls: body.walls, ceilingMm: body.ceilingMm, measurementSource: body.measurementSource, openings: body.openings });
+    const geometry = (body) => JSON.stringify({ vertices: body.vertices, walls: body.walls, ceilingMm: body.ceilingMm, measurementSource: body.measurementSource });
     if (geometry(previous.body) !== geometry(plan.body)) continue;
-    for (const layout of next.layouts) if (layout.body.floorPlanRevisionId === previous.revisionId) layout.body.floorPlanRevisionId = plan.revisionId;
+    for (const layout of next.layouts) if (layout.body.floorPlanRevisionId === previous.revisionId) {
+      if(JSON.stringify([previous.body.openings,previous.body.outlets])!==JSON.stringify([plan.body.openings,plan.body.outlets]))fixtureRebases.set(layout.documentId,layout.revisionId);
+      layout.body.floorPlanRevisionId = plan.revisionId;
+    }
   }
+  const activeLayout=next.layouts.find(l=>l.documentId===next.selection.layoutId);
+  const activeSet=next.mySets?.find(s=>s.documentId===next.selection.mySetId&&s.body.layoutRevisionId===activeLayout?.revisionId)||next.mySets?.find(s=>s.body.layoutRevisionId===activeLayout?.revisionId);
+  const activeLayoutRevision=activeLayout?.revisionId;
   versionDocuments('layouts');
+  const newActiveLayout=next.layouts.find(l=>l.documentId===next.selection.layoutId);
+  if(activeSet&&newActiveLayout&&activeLayoutRevision!==newActiveLayout.revisionId&&next.floorPlans.some(p=>p.revisionId===newActiveLayout.body.floorPlanRevisionId)){
+    activeSet.body.layoutRevisionId=newActiveLayout.revisionId;
+    next.selection.mySetId=activeSet.documentId;
+  }
+  // Update only the active editable purchase-list revision for a fixture-only plan
+  // edit; confirmed historical versions remain immutable and archived.
+  const rebasedRevisions=new Map([...fixtureRebases].map(([id,rev])=>[rev,next.layouts.find(l=>l.documentId===id)?.revisionId]));
+  for(const set of next.mySets||[]){
+    const revision=rebasedRevisions.get(set.body.layoutRevisionId);if(revision)set.body.layoutRevisionId=revision;
+  }
   versionDocuments('products');
   versionDocuments('mySets');
   next.revisions = [...archived.values()];
