@@ -16,6 +16,7 @@ import { applyProductDimensions } from './domain/product-dimensions.js';
 import { pageMySets, summarizeMySet } from './domain/my-set-summary.js';
 import { branchMySet } from './domain/my-set-branch.js';
 import { migrateWorkspace, WORKSPACE_SCHEMA_VERSION } from './domain/migrations.js';
+import { createBackup, parseBackup, MAX_BACKUP_BYTES, backupSummary } from './domain/backup.js';
 import { clearRecoveryDraft, loadRecoveryDraft, loadWorkspace, saveRecoveryDraft, saveWorkspace } from './storage/indexed-db.js';
 
 const root = document.querySelector('#app');
@@ -313,6 +314,63 @@ async function save() {
   } finally { writePending = false; }
 }
 
+// Export is read-only: materialize an independent revision snapshot including
+// current unsaved edits. Restoring replaces local storage only after validation
+// and the IndexedDB transaction completes.
+function downloadBackup(){
+  const snapshot=prepareRevisionedWorkspace(state,lastSaved,uid);
+  const data=createBackup(snapshot);
+  const url=URL.createObjectURL(new Blob([data],{type:'application/json'}));
+  const a=document.createElement('a');a.href=url;a.download='spatial-canvas-'+new Date().toISOString().slice(0,10)+'.json';
+  document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
+}
+function openBackupDialog(){
+ if(writePending||document.querySelector('dialog[open]')){announce('保存処理が終わってから操作してください',true);return;}
+ const dialog=document.createElement('dialog');dialog.className='room-dialog backup-dialog';dialog.setAttribute('aria-labelledby','backup-title');
+ dialog.innerHTML=`<div class="dialog-top"><h2 id="backup-title">データ管理</h2><button type="button" class="icon-button" id="backup-close" aria-label="閉じる">×</button></div>
+ <section class="backup-section"><h3>バックアップを保存</h3><p>現在の間取り、家具、商品候補、マイセットをまとめて保存します。未保存の編集も含まれます。</p><button type="button" id="backup-download" class="button button-dark button-full">バックアップをダウンロード</button></section>
+ <section class="backup-section"><h3>バックアップから復元</h3><p>復元すると、このブラウザーの現在のデータが置き換わります。必要なデータは先にダウンロードしてください。</p><label for="backup-file" class="backup-file-label">バックアップファイル（.json、8 MB以下）</label><input type="file" id="backup-file" accept=".json,application/json" aria-describedby="backup-status">
+ <div id="backup-preview" hidden><dl id="backup-summary"></dl><label class="backup-confirm"><input type="checkbox" id="backup-confirm">現在のデータを置き換えることを確認しました</label><button type="button" id="backup-restore" class="button button-dark button-full" disabled>置き換えて復元</button></div></section>
+ <p id="backup-status" class="backup-status" role="status" aria-live="polite"></p><p class="backup-note">ファイルは外部に送信されません。バックアップには入力内容が含まれるため、安全な場所に保管してください。</p>`;
+ const button=dialog.querySelector('#backup-restore'),fileInput=dialog.querySelector('#backup-file'),confirm=dialog.querySelector('#backup-confirm'),preview=dialog.querySelector('#backup-preview'),summary=dialog.querySelector('#backup-summary'),status=dialog.querySelector('#backup-status'),close=dialog.querySelector('#backup-close'),download=dialog.querySelector('#backup-download');
+ let selected=null,reading=0,busy=false;
+ const feedback=(message,error=false)=>{status.textContent=message;status.classList.toggle('error',error);};
+ close.onclick=()=>{if(!busy)dialog.close();};
+ dialog.addEventListener('cancel',event=>{if(busy)event.preventDefault();});
+ download.onclick=()=>{try{downloadBackup();feedback('バックアップのダウンロードを開始しました。');}catch(error){feedback(error.message,true);}};
+ confirm.onchange=()=>{button.disabled=!selected||!confirm.checked||busy;};
+ fileInput.onchange=async()=>{
+  const token=++reading;selected=null;confirm.checked=false;button.disabled=true;preview.hidden=true;
+  const file=fileInput.files?.[0];if(!file){feedback('');return;}
+  if(file.size>MAX_BACKUP_BYTES){feedback('8 MB以下のバックアップを選んでください。',true);return;}
+  feedback('ファイルを確認しています…');
+  try{
+   const next=parseBackup(await file.text());
+   if(token!==reading||!dialog.isConnected)return;
+   selected=next.workspace;const info=backupSummary(selected);
+   summary.replaceChildren();
+   for(const [label,value] of [['プロジェクト',info.name],['間取り',info.plans+'件'],['配置案',info.layouts+'件'],['家具',info.furniture+'点'],['商品候補',info.products+'件'],['マイセット',info.sets+'件']]){const dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=label;dd.textContent=value;summary.append(dt,dd);}
+   preview.hidden=false;feedback('内容を確認し、復元する場合はチェックを入れてください。');
+  }catch(error){if(token===reading&&dialog.isConnected)feedback(error.message,true);}
+ };
+ button.onclick=async()=>{
+  if(!selected||!confirm.checked||busy||writePending)return;
+  // Keep the modal and all editor state intact if the local transaction fails.
+  const next=deep(selected);const saved=deep(next);
+  busy=true;writePending=true;button.disabled=true;download.disabled=true;fileInput.disabled=true;confirm.disabled=true;close.disabled=true;
+  feedback('復元しています…');
+  try{await saveWorkspace(next);}
+  catch(error){feedback('復元できませんでした。現在のデータは変更していません。'+error.message,true);return;}
+  finally{busy=false;writePending=false;button.disabled=!confirm.checked;download.disabled=false;fileInput.disabled=false;confirm.disabled=false;close.disabled=false;}
+  state=next;lastSaved=saved;databaseAvailable=true;databaseError='';recoveryActive=false;clearRecoveryDraft();
+  history=[];future=[];furnitureClipboard=null;activePanel=null;placementType=null;fixtureTool=null;selectedFixtureId=null;
+  stopWalkHold();clearFamily();avatar=null;walkPose=null;walkSelectedId=null;view='2d';canvasMode='select';focusView=false;canvasZoom=1;canvasPan={x:0,y:0};
+  dialog.close();render();announce('バックアップを復元しました');
+ };
+ dialog.addEventListener('close',()=>{++reading;dialog.remove();root.querySelector('#backup-open')?.focus({preventScroll:true});},{once:true});
+ root.append(dialog);dialog.showModal();
+}
+
 // REQ-08 / T08: the fallback works even when opening IndexedDB failed.
 function preserveFailedSave(reason) {
   recoveryActive = saveRecoveryDraft(state);
@@ -530,7 +588,7 @@ function walkSelectionMarkup(){
  const slot=selectedWalkSlot();if(!slot)return '';
  const locked=slot.dimensionSource==='product',disabled=!furnitureEditAllowed(),resize=locked||disabled;
  const measure=(key,label)=>`<div class="walk-size-stepper"><button data-walk-adjust="${key}:-100" aria-label="${label}を10cm縮める" ${resize?'disabled':''}>−</button><span>${label}<strong>${Number.isFinite(slot.dimensions[key])?Math.round(slot.dimensions[key]/10)+'cm':'不明'}</strong></span><button data-walk-adjust="${key}:100" aria-label="${label}を10cm広げる" ${resize?'disabled':''}>＋</button></div>`;
- return `<div class="walk-furniture-tools" data-selected-slot="${escapeHtml(slot.id)}"><div class="walk-furniture-head"><strong>${escapeHtml(furnitureLabel(slot))}</strong><button id="walk-furniture-product" aria-label="選択した家具の商品を探す">${toolIcon('bag')}<span>商品</span></button><button id="walk-furniture-edit" aria-label="家具のタイプ・色を設定" ${disabled?'disabled':''}>${toolIcon('settings')}<span>タイプ・色</span></button><button id="walk-furniture-clear" aria-label="家具の選択を解除">${toolIcon('close')}</button></div><div class="walk-furniture-actions">${measure('widthMm','幅')}${measure('depthMm','奥行')}<button id="walk-furniture-rotate" aria-label="家具を15度回転" ${disabled?'disabled':''}>${toolIcon('rotate')}<span>15°</span></button></div></div>`;
+ return `<div class="walk-furniture-tools" data-selected-slot="${escapeHtml(slot.id)}"><div class="walk-furniture-head"><strong>${escapeHtml(furnitureLabel(slot))}</strong><button id="walk-furniture-product" aria-label="${deployment.externalCommerce?'選択した家具の商品を探す':'選択した家具の購入候補を見る'}">${toolIcon('bag')}<span>商品</span></button><button id="walk-furniture-edit" aria-label="家具のタイプ・色を設定" ${disabled?'disabled':''}>${toolIcon('settings')}<span>タイプ・色</span></button><button id="walk-furniture-clear" aria-label="家具の選択を解除">${toolIcon('close')}</button></div><div class="walk-furniture-actions">${measure('widthMm','幅')}${measure('depthMm','奥行')}<button id="walk-furniture-rotate" aria-label="家具を15度回転" ${disabled?'disabled':''}>${toolIcon('rotate')}<span>15°</span></button></div></div>`;
 }
 function refreshWalkSelection(){
  const host=root.querySelector('#walk-furniture-selection');if(host){host.innerHTML=walkSelectionMarkup();host.hidden=!selectedWalkSlot();}
@@ -622,6 +680,7 @@ if(diagnosticsEnabled){
  root.addEventListener('auxclick',countPromotionClick);
 }
 function referralMarkup(placement,slot=null){
+ if(!deployment.externalCommerce)return '';
  const links=promotionLinks(placement,slot);
  if(!links.length)return '';
  const property=placement==='plans'||placement==='new-plan';
@@ -638,10 +697,10 @@ function openWalkProducts(){
  function show(){
   const layout=effectiveLayout(),slots=layout?.slots||[],slot=slots.find(v=>v.id===selected);
   const choice=choiceFor(currentMySet(),selected),products=choice?.candidateProductRevisionIds.map(productByRevision).filter(Boolean)||[];
-  dialog.innerHTML=`<div class="dialog-top"><h2 id="walk-products-title">家具・商品を探す</h2><button type="button" class="icon-button" id="close-walk-products" aria-label="閉じる">×</button></div>
+  dialog.innerHTML=`<div class="dialog-top"><h2 id="walk-products-title">${deployment.externalCommerce?'家具・商品を探す':'購入候補'}</h2><button type="button" class="icon-button" id="close-walk-products" aria-label="閉じる">×</button></div>
   ${slot?`<div class="walk-product-context"><strong>${escapeHtml(furnitureLabel(slot))}</strong><small>${slot.dimensions.widthMm??'—'} × ${slot.dimensions.depthMm??'—'} mm</small><button type="button" id="walk-other-product" class="button button-light">別の家具</button></div>${referralMarkup('walk-products',slot)}
-  ${products.length?`<section class="walk-purchase-candidates"><h3>購入候補</h3>${products.map(p=>{const url=safeExternalUrl(p.body.sourceUrl);return `<div><span><strong>${escapeHtml(p.body.name)}</strong><small>${formatYen(p.body.price?.amountMinor)}${p.revisionId===choice.selectedProductRevisionId?' · 採用中':''}</small></span>${url?`<a class="button button-light" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" href="${escapeHtml(url)}">商品ページ ↗</a>`:''}</div>`;}).join('')}</section>`:''}
-  <button class="button button-light button-full" type="button" id="walk-open-product-editor">配置モードで購入候補を編集</button>`:`<p class="panel-help">商品を探す家具を選んでください。</p><div class="purchase-list">${slots.map(v=>`<button type="button" class="purchase-furniture" data-walk-product-slot="${escapeHtml(v.id)}"><span>${escapeHtml(furnitureLabel(v))}<small>${v.dimensions.widthMm??'—'} × ${v.dimensions.depthMm??'—'} mm</small></span><span aria-hidden="true">›</span></button>`).join('')||'<p>配置した家具がありません。配置モードで家具を追加してください。</p>'}</div>`}`;
+  ${products.length?`<section class="walk-purchase-candidates"><h3>購入候補</h3>${products.map(p=>{const url=deployment.externalCommerce?safeExternalUrl(p.body.sourceUrl):null;return `<div><span><strong>${escapeHtml(p.body.name)}</strong><small>${formatYen(p.body.price?.amountMinor)}${p.revisionId===choice.selectedProductRevisionId?' · 採用中':''}</small></span>${url?`<a class="button button-light" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" href="${escapeHtml(url)}">商品ページ ↗</a>`:''}</div>`;}).join('')}</section>`:''}
+  <button class="button button-light button-full" type="button" id="walk-open-product-editor">配置モードで購入候補を編集</button>`:`<p class="panel-help">購入候補を見る家具を選んでください。</p><div class="purchase-list">${slots.map(v=>`<button type="button" class="purchase-furniture" data-walk-product-slot="${escapeHtml(v.id)}"><span>${escapeHtml(furnitureLabel(v))}<small>${v.dimensions.widthMm??'—'} × ${v.dimensions.depthMm??'—'} mm</small></span><span aria-hidden="true">›</span></button>`).join('')||'<p>配置した家具がありません。配置モードで家具を追加してください。</p>'}</div>`}`;
   dialog.querySelector('#close-walk-products').onclick=()=>dialog.close();
   dialog.querySelector('#walk-other-product')?.addEventListener('click',()=>{selected=null;show();});
   dialog.querySelectorAll('[data-walk-product-slot]').forEach(b=>b.onclick=()=>{selected=b.dataset.walkProductSlot;show();});
@@ -664,7 +723,7 @@ function openPromotionDiagnostics(){
  dialog.querySelector('button').onclick=()=>dialog.close();dialog.addEventListener('close',()=>dialog.remove(),{once:true});root.append(dialog);dialog.showModal();
 }
 function productEntryMarkup(product,choice,slot){
- const d=product.body.dimensions||{},included=choice?.candidateProductRevisionIds.includes(product.revisionId),url=safeExternalUrl(product.body.sourceUrl);
+ const d=product.body.dimensions||{},included=choice?.candidateProductRevisionIds.includes(product.revisionId),url=deployment.externalCommerce?safeExternalUrl(product.body.sourceUrl):null;
  return `<article class="product-card"><div><strong>${escapeHtml(product.body.name)}</strong><small>${d.widthMm??'不明'} × ${d.depthMm??'不明'} × ${d.heightMm??'不明'} mm · ${formatYen(product.body.price?.amountMinor)}</small>${url?`<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">商品ページ ↗</a>`:''}</div><button class="button button-light" data-add-candidate="${escapeHtml(product.revisionId)}" ${!slot||included?'disabled':''}>${included?'追加済み':'候補に追加'}</button></article>`;
 }
 function productsPanelMarkup(){
@@ -673,7 +732,7 @@ function productsPanelMarkup(){
  const candidates=choice?.candidateProductRevisionIds.map(id=>productByRevision(id)).filter(Boolean)||[];
  return `<div class="commerce-simple"><section class="inspector-section"><h3>${slot?'選択中：'+escapeHtml(furnitureLabel(slot)):'家具を選ぶ'}</h3>${slot?`<details><summary>別の家具を選ぶ</summary><div class="purchase-list">${purchaseFurnitureRows(layout,slot)}</div></details>`:`<div class="purchase-list">${purchaseFurnitureRows(layout,slot)}</div>`}</section>${shopSearchMarkup(slot)}
  ${slot?`<section class="inspector-section"><h3>この家具の購入候補</h3>${candidates.length?candidates.map(p=>`<div class="candidate-card"><button class="candidate-row ${choice.selectedProductRevisionId===p.revisionId?'active':''}" data-select-product="${escapeHtml(p.revisionId)}"><span><strong>${escapeHtml(p.body.name)}</strong><small>${formatYen(p.body.price?.amountMinor)}</small></span><span>${choice.selectedProductRevisionId===p.revisionId?'採用中':'採用'}</span></button><button class="candidate-remove" data-remove-candidate="${escapeHtml(p.revisionId)}" aria-label="候補から外す">×</button></div>`).join(''):'<p class="empty-list">候補を追加するとここに表示されます。</p>'}${mySet?.body.mode==='proposal'&&choice?.selectedProductRevisionId?'<button class="button button-light button-full" id="apply-product-dimensions">採用商品の寸法で派生案を作成</button>':''}</section>`:''}
- <section class="inspector-section"><h3>登録済み商品</h3><form id="product-search" class="product-search" role="search"><div><input id="product-query" name="query" value="${escapeHtml(productQuery)}" placeholder="商品名で検索" maxlength="120" type="search" aria-label="商品名"><button class="button button-light" type="submit">検索</button>${productQuery?'<button class="button button-light" type="button" id="clear-product-search">解除</button>':''}</div></form><div class="product-list">${products.map(p=>productEntryMarkup(p,choice,slot)).join('')||'<p class="empty-list">登録商品はありません。</p>'}</div><details><summary>＋ 商品URL・寸法・価格を登録</summary><form id="product-form" class="form-stack"><label>商品名<input name="name" maxlength="120" required></label><label>商品URL（任意）<input name="url" type="url" placeholder="https://"></label><div class="field-grid"><label>幅 <span>mm</span><input name="width" type="number" min="1" step="1"></label><label>奥行き <span>mm</span><input name="depth" type="number" min="1" step="1"></label><label>高さ <span>mm</span><input name="height" type="number" min="1" step="1"></label><label>価格 <span>円</span><input name="price" type="number" min="0" step="1"></label></div><button class="button button-dark button-full">登録する</button></form></details></section></div>`;
+ <section class="inspector-section"><h3>登録済み商品</h3><form id="product-search" class="product-search" role="search"><div><input id="product-query" name="query" value="${escapeHtml(productQuery)}" placeholder="商品名で検索" maxlength="120" type="search" aria-label="商品名"><button class="button button-light" type="submit">検索</button>${productQuery?'<button class="button button-light" type="button" id="clear-product-search">解除</button>':''}</div></form><div class="product-list">${products.map(p=>productEntryMarkup(p,choice,slot)).join('')||'<p class="empty-list">登録商品はありません。</p>'}</div><details><summary>＋ 商品・寸法・価格を登録</summary><form id="product-form" class="form-stack"><label>商品名<input name="name" maxlength="120" required></label>${deployment.externalCommerce?'<label>商品URL（任意）<input name="url" type="url" placeholder="https://"></label>':''}<div class="field-grid"><label>幅 <span>mm</span><input name="width" type="number" min="1" step="1"></label><label>奥行き <span>mm</span><input name="depth" type="number" min="1" step="1"></label><label>高さ <span>mm</span><input name="height" type="number" min="1" step="1"></label><label>価格 <span>円</span><input name="price" type="number" min="0" step="1"></label></div><button class="button button-dark button-full">登録する</button></form></details></section></div>`;
 }
 function setsPanelMarkup(){
  const mySet=currentMySet(),layout=currentLayout(),summary=mySet?mySetSummary(mySet):null,confirmed=confirmedAt(mySet);
@@ -1210,7 +1269,7 @@ async function openExperimentalWalk(){
 function renderWalkScreen(){
   const useWebgl=enhancedWalk()&&!walkPlacing&&!walkWebglFailed;
   const stageContent=useWebgl?'<div class="experimental-three-walk"><span class="walk-loading" role="status">3Dを準備中…</span></div>':roomSvgMarkup();
-  root.innerHTML=`<div class="walk-screen ${view==='walk'?'walk-fps':'walk-plan'} ${enhancedWalk()?'walk-immersive':''} ${walkPlacing?'walk-placing':''} ${walkSettingsOpen?'walk-settings-open':''}"><header class="walk-header"><div class="walk-heading">${walkerIcon()}<div><strong>目線</strong></div></div><span id="walk-view-name" role="status" aria-live="polite">${walkViewName()}</span><button id="walk-render-warning" ${walkWebglFailed&&!walkPlacing?'':'hidden'} title="3D表示を再試行">簡易表示 · 3D再試行</button><div class="walk-view-tabs" ${enhancedWalk()?'hidden':''} role="group" aria-label="歩行の視点"><button id="walk-view-2d" aria-pressed="${view==='2d'}">${enhancedWalk()?'上から':'2D'}</button><button id="walk-view-fps" aria-pressed="${view==='walk'&&walkPerspective==='fps'}">${enhancedWalk()?'FPS':'3D'}</button>${enhancedWalk()?`<button id="walk-view-tps" aria-pressed="${view==='walk'&&walkPerspective==='tps'}">TPS</button>`:''}</div><button id="walk-products" class="walk-shop-trigger" aria-label="家具・商品を探す" title="家具・商品を探す" aria-haspopup="dialog" ${walkPlacing?'hidden':''}>${toolIcon('bag')}</button><button id="walk-household" class="family-button" aria-label="家族の動線確認" aria-haspopup="dialog">${family.length?`家族 ${family.length}人`:'家族'}</button><button id="walk-settings" class="walk-settings-trigger" aria-haspopup="dialog" aria-expanded="false" aria-label="体格設定" title="体格設定"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/><circle cx="8" cy="7" r="2" fill="currentColor"/><circle cx="15" cy="12" r="2" fill="currentColor"/><circle cx="10" cy="17" r="2" fill="currentColor"/></svg></button><button class="walk-close" id="walk-exit" aria-label="配置モードに戻る">${toolIcon('exit')}<span>配置へ</span></button></header><main class="walk-scene"><div class="canvas-stage mode-walk ${walkPlacing?'placing':''}">${stageContent}</div></main><div id="walk-furniture-selection" ${selectedWalkSlot()&&!walkPlacing?'':'hidden'}>${walkSelectionMarkup()}</div>${walkHud()}<div id="live-message" class="toast" role="status" aria-live="polite"></div></div>`;
+  root.innerHTML=`<div class="walk-screen ${view==='walk'?'walk-fps':'walk-plan'} ${enhancedWalk()?'walk-immersive':''} ${walkPlacing?'walk-placing':''} ${walkSettingsOpen?'walk-settings-open':''}"><header class="walk-header"><div class="walk-heading">${walkerIcon()}<div><strong>目線</strong></div></div><span id="walk-view-name" role="status" aria-live="polite">${walkViewName()}</span><button id="walk-render-warning" ${walkWebglFailed&&!walkPlacing?'':'hidden'} title="3D表示を再試行">簡易表示 · 3D再試行</button><div class="walk-view-tabs" ${enhancedWalk()?'hidden':''} role="group" aria-label="歩行の視点"><button id="walk-view-2d" aria-pressed="${view==='2d'}">${enhancedWalk()?'上から':'2D'}</button><button id="walk-view-fps" aria-pressed="${view==='walk'&&walkPerspective==='fps'}">${enhancedWalk()?'FPS':'3D'}</button>${enhancedWalk()?`<button id="walk-view-tps" aria-pressed="${view==='walk'&&walkPerspective==='tps'}">TPS</button>`:''}</div><button id="walk-products" class="walk-shop-trigger" aria-label="${deployment.externalCommerce?'家具・商品を探す':'購入候補を見る'}" title="${deployment.externalCommerce?'家具・商品を探す':'購入候補を見る'}" aria-haspopup="dialog" ${walkPlacing?'hidden':''}>${toolIcon('bag')}</button><button id="walk-household" class="family-button" aria-label="家族の動線確認" aria-haspopup="dialog">${family.length?`家族 ${family.length}人`:'家族'}</button><button id="walk-settings" class="walk-settings-trigger" aria-haspopup="dialog" aria-expanded="false" aria-label="体格設定" title="体格設定"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/><circle cx="8" cy="7" r="2" fill="currentColor"/><circle cx="15" cy="12" r="2" fill="currentColor"/><circle cx="10" cy="17" r="2" fill="currentColor"/></svg></button><button class="walk-close" id="walk-exit" aria-label="配置モードに戻る">${toolIcon('exit')}<span>配置へ</span></button></header><main class="walk-scene"><div class="canvas-stage mode-walk ${walkPlacing?'placing':''}">${stageContent}</div></main><div id="walk-furniture-selection" ${selectedWalkSlot()&&!walkPlacing?'':'hidden'}>${walkSelectionMarkup()}</div>${walkHud()}<div id="live-message" class="toast" role="status" aria-live="polite"></div></div>`;
   bindWalkEvents();bindFpsControls();bindCanvasNavigation();applyCanvasViewport();observePromotions();
   if(enhancedWalk()){if(walkPlacing)lastWalkViewName=null;updateWalkViewLabel();}
   if(useWebgl)openExperimentalWalk();
@@ -1409,9 +1468,9 @@ function render() {
     <header class="topbar"><a class="brand" href="./index.html" aria-label="Spatial Canvas ホーム"><span class="brand-mark"><svg viewBox="0 0 36 36" aria-hidden="true"><path d="M5 12.5 18 5l13 7.5v11L18 31 5 23.5z"/><path d="m5 12.5 13 7.4 13-7.4M18 20v11"/></svg></span><span class="brand-copy"><strong>spatial canvas</strong><small>部屋と配置を考える</small></span></a>
     <span class="project-pill"><span class="project-dot"></span>${escapeHtml(state.project.name)}</span>
     <div class="top-actions"><span class="save-indicator ${dirty()?'dirty':''}"><i></i>${dirty()?'未保存の変更':'保存済み'}</span><button class="icon-button" id="undo" aria-label="元に戻す" title="元に戻す (Ctrl+Z)" ${history.length?'':'disabled'}>${toolIcon('undo')}<span>戻る</span></button><button class="icon-button" id="redo" aria-label="やり直す" title="やり直す (Ctrl+Shift+Z)" ${future.length?'':'disabled'}>${toolIcon('redo')}<span>やり直し</span></button><button class="button button-save" id="save"><span>↓</span> ${databaseAvailable?'保存':'草稿を退避'}</button></div></header>
-    <nav class="studio-toolbar" aria-label="編集ツール">${toolTabs.map(([key,label,icon])=>`<button data-panel="${key}" aria-expanded="${activePanel===key}" class="${activePanel===key?'active':''}">${toolIcon(icon)}<span>${label}</span></button>`).join('')}<div class="toolbar-spacer"></div><button class="panel-hide" id="hide-tools" aria-label="ツールパネルを閉じる" ${activePanel?'':'disabled'}>${toolIcon('close')}<span>閉じる</span></button></nav>
+    <nav class="studio-toolbar" aria-label="編集ツール">${toolTabs.map(([key,label,icon])=>`<button data-panel="${key}" aria-expanded="${activePanel===key}" class="${activePanel===key?'active':''}">${toolIcon(icon)}<span>${label}</span></button>`).join('')}<div class="toolbar-spacer"></div><button id="backup-open" class="backup-open" aria-label="データ管理" title="データ管理"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M4 8h16v12H4zM3 4h18v4H3zM9 12h6"/></svg><span>データ</span></button><button class="panel-hide" id="hide-tools" aria-label="ツールパネルを閉じる" ${activePanel?'':'disabled'}>${toolIcon('close')}<span>閉じる</span></button></nav>
     <main class="workspace unified-workspace ${activePanel?'has-panel':''} ${view==='walk'?'is-fps':''}"><section class="editor unified-editor">
-    <details class="quick-start"><summary>使い方・保存について</summary><div><p>最初はサンプルの間取りで試せます。自分の部屋は「間取り・案」から追加できます。</p><p>家具をドラッグして床面に配置します。クリックでも配置できます。2Dで家具を選択し、白いハンドルで寸法、上の丸いハンドルで向きを変更できます。採用商品の寸法は固定です。3D・目線で配置を確認できます。</p><p>「保存」でこのブラウザーに保存します。別端末との同期やバックアップはありません。寸法・動線の判定は実物の適合を保証しません。</p><p>サンプル商品・価格は架空です。物件・商品は外部サイトで確認してください。家具検索には家具の種類と概算幅だけを使用します。間取り・人物・保存内容は外部へ送信しません。 <a href="./about.html" target="_blank" rel="noopener noreferrer">データと外部リンクについて ↗</a></p>${diagnosticsEnabled?'<button class="button button-light" id="promotion-diagnostics">外部リンクの動作確認</button>':''}</div></details>
+    <details class="quick-start"><summary>使い方・保存について</summary><div><p>最初はサンプルの間取りで試せます。自分の部屋は「間取り・案」から追加できます。</p><p>家具をドラッグして床面に配置します。クリックでも配置できます。2Dで家具を選択し、白いハンドルで寸法、上の丸いハンドルで向きを変更できます。採用商品の寸法は固定です。3D・目線で配置を確認できます。</p><p>「保存」でこのブラウザーに保存します。端末間の自動同期はありません。「データ管理」からバックアップを保存・復元できます。寸法・動線の判定は実物の適合を保証しません。</p><p>サンプル商品・価格は架空です。${deployment.externalCommerce?'物件・商品は外部サイトで確認してください。家具検索には家具の種類と概算幅だけを使用します。':'このポートフォリオでは、外部サイトへの購入・物件検索リンクを表示しません。'} 間取り・人物・保存内容は外部へ送信しません。 <a href="./about.html" target="_blank" rel="noopener noreferrer">データの取り扱い ↗</a></p>${diagnosticsEnabled?'<button class="button button-light" id="promotion-diagnostics">外部リンクの動作確認</button>':''}</div></details>
     <div class="editor-toolbar"><div class="toolbar-right"><label class="select-wrap"><span class="sr-only">間取りを切り替え</span><select id="plan-select">${opts.plans}</select><span>⌄</span></label><label class="select-wrap layout-select"><span class="sr-only">配置案を切り替え</span><select id="layout-select">${opts.layouts}</select><span>⌄</span></label><div class="view-toggle"><button class="${view==='2d'?'active':''}" data-view="2d" aria-pressed="${view==='2d'}">2D</button><button class="${view==='3d'?'active':''}" data-view="3d" aria-pressed="${view==='3d'}">3D</button><button class="${view==='walk'?'active':''}" data-view="walk" aria-pressed="${view==='walk'}">目線</button></div></div>
     <div class="editor-right-actions"><span class="editor-size">${fmt(dim.widthMm)} × ${fmt(dim.depthMm)} mm · 天井 ${plan.body.ceilingMm==null?'未入力':fmt(plan.body.ceilingMm)+' mm'}</span><button id="person-drop" class="person-drop" title="人型を床面へドラッグ。タップで位置を指定" aria-label="人型を配置（ドラッグまたはタップ）">${walkerIcon()}<span>人を置く</span></button></div></div>
     <div class="canvas-wrap"><div class="canvas-card"><div class="canvas-topline"><div class="canvas-tools"><button class="canvas-tool mode-tool ${canvasMode==='select'?'active':''}" id="select-mode" aria-label="選択・移動" aria-pressed="${canvasMode==='select'}">${toolIcon('select')}</button><button class="canvas-tool mode-tool ${canvasMode==='pan'?'active':''}" id="pan-mode" aria-label="表示を移動" aria-pressed="${canvasMode==='pan'}">${toolIcon('hand')}</button>${view==='3d'?`<button class="canvas-tool mode-tool ${canvasMode==='orbit'?'active':''}" id="orbit-mode" title="部屋を回転" aria-label="部屋を回転" aria-pressed="${canvasMode==='orbit'}">${toolIcon('orbit')}</button>`:''}<span class="tool-separator"></span><button class="canvas-tool" aria-label="ズームアウト" id="zoom-out">−</button><span class="zoom-label" aria-label="ズーム率">${Math.round(canvasZoom*100)}%</span><button class="canvas-tool" aria-label="ズームイン" id="zoom-in">＋</button></div><div class="canvas-actions"><button class="canvas-tool focus-toggle" id="focus-view" aria-label="${focusView?'通常表示へ戻る':'キャンバス最大化'}">${toolIcon('fit')}<span>${focusView?'戻る':'拡大'}</span></button><button class="canvas-tool fit-button" id="fit-view" aria-label="全体を表示">${toolIcon('fit')}<span>全体</span></button><button class="canvas-tool simplified-toggle ${simplifiedMode?'active':''}" id="simplified-toggle" aria-pressed="${simplifiedMode}" aria-label="軽量表示">◌ <span>軽量表示</span></button></div></div>
@@ -1709,6 +1768,7 @@ function bindEvents() {
   document.querySelector('#undo').onclick = undo;
   document.querySelector('#redo').onclick = redo;
   document.querySelector('#save').onclick = save;
+  root.querySelector('#backup-open')?.addEventListener('click',openBackupDialog);
   root.querySelector('#promotion-diagnostics')?.addEventListener('click',openPromotionDiagnostics);
   document.querySelectorAll('[data-panel]').forEach(button => button.onclick=()=>openPanel(button.dataset.panel,true));
   document.querySelectorAll('[data-panel-open]').forEach(button=>button.onclick=()=>openPanel(button.dataset.panelOpen));
