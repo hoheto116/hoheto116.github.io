@@ -1,7 +1,7 @@
 // Dependency-free, small-room perspective preview. Near-plane clipping prevents
 // projection singularities; painter sorting is suitable for simple abstract boxes,
 // not a general-purpose occlusion/ray-tracing engine.
-import { occupiedComponents, signedArea } from '../domain/geometry.js?v=616ff2b';
+import { occupiedComponents, signedArea } from '../domain/geometry.js';
 
 const V=(x,y,z)=>({x,y,z});
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
@@ -64,7 +64,7 @@ export function roomWallFaces(plan,ceiling){
   }
   return faces;
 }
-export function perspectiveMarkup(plan,layout,person,colorFor,focal=455,actor=null){
+export function perspectiveMarkup(plan,layout,person,colorFor,focal=455,actor=null,otherActors=[]){
   const ceiling=plan.ceilingMm||2300,faces=[];
   const vs=plan.vertices, orientation=Math.sign(signedArea(vs)),convex=vs.every((v,i)=>cross(v,vs[(i+1)%vs.length],vs[(i+2)%vs.length])*orientation>=-0.0001);
   const add=(points,fill,kind='wall')=>{const clip=clipNear(points.map(v=>cameraCoordinates(v,person)));if(clip.length<3)return;const ps=clip.map(p=>projectPerspective(p,focal));faces.push({depth:clip.reduce((n,p)=>n+p.z,0)/clip.length,fill,kind,points:ps.map(p=>p.x.toFixed(1)+','+p.y.toFixed(1)).join(' ')});};
@@ -87,8 +87,8 @@ export function perspectiveMarkup(plan,layout,person,colorFor,focal=455,actor=nu
     }
   }
   for(const slot of layout.slots||[])for(const component of occupiedComponents(slot))drawBox(component,colorFor(slot.type,slot.appearance));
-  if(actor){
-    const {body,avatar,pose}=actor,h=body.heightMm,w=body.widthMm,yaw=avatar.yaw,base=pose?.supportY||0;
+  for(const currentActor of [...(actor?[actor]:[]),...otherActors]){
+    const {body,avatar,pose}=currentActor,h=body.heightMm,w=body.widthMm,yaw=avatar.yaw,base=pose?.supportY||0;
     const addPart=(x,z,y,width,depth,height,color)=>{
       const p={xMm:avatar.xMm+x*Math.cos(yaw)+z*Math.sin(yaw),zMm:avatar.zMm-x*Math.sin(yaw)+z*Math.cos(yaw),yawMilliDeg:yaw*180000/Math.PI};
       drawBox({slot:{pose:p},yMm:y,dimensions:{widthMm:width,depthMm:depth,heightMm:height}},color,'avatar');

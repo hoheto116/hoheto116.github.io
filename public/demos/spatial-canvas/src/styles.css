@@ -27,9 +27,6 @@
   outline-offset: 3px;
 }
 
-/* Public demo notice: keep application editor layout separate. */
-.demo-banner{display:flex;gap:14px 32px;justify-content:space-between;align-items:center;flex-wrap:wrap;padding:14px 30px;background:#eaf0e8;border-bottom:1px solid #d6e1d5;color:#263d3a}.demo-banner-copy{flex:1;min-width:min(260px,100%)}.demo-banner-copy strong{font-size:14px}.demo-banner-copy p{margin:4px 0;font-size:12px;line-height:1.5}.demo-banner-actions{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.demo-banner-actions a{font-size:12px;color:#315f50;text-underline-offset:3px}.demo-banner-actions button{border:1px solid #a9b8a8;border-radius:8px;padding:8px 12px;background:#fffefa;font-size:12px;cursor:pointer}.demo-banner-actions button:disabled{opacity:.65;cursor:default}.demo-banner-actions [role=status]{font-size:12px;color:#6e4c38;max-width:300px}@media(max-width:680px){.demo-banner{padding:12px 16px;gap:8px}.demo-banner-actions{gap:8px}}
-
 /* Canvas-first editor: one interaction model, responsive tool overlays. */
 html,body{height:100%;overflow:hidden}
 body{display:flex;flex-direction:column;min-height:0;height:100vh;height:100dvh}
@@ -474,3 +471,5 @@ body.walk-mode-active>.demo-banner{display:none}
 
 /* REQ-24: curved arrows distinguish rotation from translation. */
 .joystick-left,.joystick-right{font-size:15px;font-weight:700}
+
+.quick-start{flex:none;margin:0 12px;color:#36584a;font-size:13px;line-height:1.5}.quick-start summary{cursor:pointer;min-height:44px;display:flex;align-items:center;gap:8px}.quick-start summary::before{content:'＋'}.quick-start[open] summary::before{content:'−'}.quick-start>div{padding:0 8px 8px;max-height:28dvh;overflow:auto}.quick-start p{margin:4px 0}.canvas-focus .quick-start{display:none}

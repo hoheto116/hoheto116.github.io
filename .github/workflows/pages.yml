@@ -17,6 +17,8 @@ jobs:
         with:
           node-version: 24
       - run: npm install --no-audit --no-fund
+      - run: npm install --no-save --package-lock=false --no-audit --no-fund three@0.180.0
+      - run: node scripts/prepare-spatial-demo.mjs
       - run: npm run build
       - run: npm run typecheck
       - uses: actions/configure-pages@v5

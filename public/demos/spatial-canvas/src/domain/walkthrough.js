@@ -1,5 +1,5 @@
 // All persistent geometry uses integer mm. Camera and exploratory avatar state are transient.
-import { occupiedComponents, pointInPolygon, floorCovering, openFurniture, seatHeight } from './geometry.js?v=616ff2b';
+import { occupiedComponents, pointInPolygon, floorCovering, openFurniture, seatHeight } from './geometry.js';
 
 export const DEFAULT_BODY = Object.freeze({ widthMm: 500, heightMm: 1700, eyeMm: 1550 });
 export const DEFAULT_ORBIT = Object.freeze({ yaw: Math.PI / 4, pitch: Math.PI / 6 });
@@ -160,7 +160,7 @@ export function thirdPersonCamera(world,body,avatar,pose=null){
   const height=pose?pose.eyeMm:body.eyeMm, ceiling=world.ceilingMm||2300;
   const yaw=avatar.yaw,eye=Math.min(ceiling-80,height+500);
   const probe={widthMm:140,heightMm:eye};
-  const center=pose?pose.approach:avatar;
+  const center=pose&&pose.kind!=='floor'?pose.approach:avatar;
   for(const length of [1550,1250,950,680,480]){
     const target={xMm:Math.round(center.xMm-Math.sin(yaw)*length),zMm:Math.round(center.zMm-Math.cos(yaw)*length)};
     if(!clearance(world,probe,target).ok||walkStep(world,probe,center,target.xMm-center.xMm,target.zMm-center.zMm).blocked)continue;

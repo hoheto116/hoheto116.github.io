@@ -1,26 +1,28 @@
 import { migrateWorkspace, WORKSPACE_SCHEMA_VERSION } from '../domain/migrations.js';
 
-const DATABASE_NAME = 'spatial-canvas-portfolio-demo';
+const DATABASE_NAME = 'spatial-canvas-local';
 const DATABASE_VERSION = 2;
 const WORKSPACE_ID = 'local-workspace';
-const RECOVERY_KEY = 'spatial-canvas-portfolio-demo-recovery-v1';
+const RECOVERY_KEY = 'spatial-canvas-recovery-v1';
 
-export function loadRecoveryDraft(storage = globalThis.localStorage) {
+export function loadRecoveryDraft(storage) {
   try {
+    storage ??= globalThis.localStorage;
     const draft = JSON.parse(storage?.getItem(RECOVERY_KEY) || 'null');
     return [1, WORKSPACE_SCHEMA_VERSION].includes(draft?.schemaVersion) ? migrateWorkspace(draft.state) : null;
   } catch { return null; }
 }
 
-export function saveRecoveryDraft(state, storage = globalThis.localStorage) {
+export function saveRecoveryDraft(state, storage) {
   try {
+    storage ??= globalThis.localStorage;
     storage?.setItem(RECOVERY_KEY, JSON.stringify({ schemaVersion: WORKSPACE_SCHEMA_VERSION, savedAt: new Date().toISOString(), state }));
     return Boolean(storage);
   } catch { return false; }
 }
 
-export function clearRecoveryDraft(storage = globalThis.localStorage) {
-  try { storage?.removeItem(RECOVERY_KEY); } catch { /* best-effort cleanup */ }
+export function clearRecoveryDraft(storage) {
+  try { storage ??= globalThis.localStorage; storage?.removeItem(RECOVERY_KEY); } catch { /* best-effort cleanup */ }
 }
 
 export function openWorkspaceDatabase(factory = globalThis.indexedDB) {
@@ -65,16 +67,5 @@ export async function saveWorkspace(state, factory = globalThis.indexedDB) {
   const db = await openWorkspaceDatabase(factory);
   try {
     await transactionRequest(db, 'readwrite', (store) => store.put({ id: WORKSPACE_ID, schemaVersion: WORKSPACE_SCHEMA_VERSION, savedAt: new Date().toISOString(), state: structuredClone(state) }));
-  } finally { db.close(); }
-}
-
-// Public demo only: never delete the database or touch another application's keys.
-export async function clearDemoWorkspace(factory = globalThis.indexedDB, storage = globalThis.localStorage) {
-  const db = await openWorkspaceDatabase(factory);
-  try {
-    if (!storage) throw new Error('復旧用のストレージを利用できません');
-    storage.removeItem(RECOVERY_KEY);
-    if (storage.getItem(RECOVERY_KEY) !== null) throw new Error('復旧用の草稿を削除できません');
-    await transactionRequest(db, 'readwrite', (store) => store.delete(WORKSPACE_ID));
   } finally { db.close(); }
 }
