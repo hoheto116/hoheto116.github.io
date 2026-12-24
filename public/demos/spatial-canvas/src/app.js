@@ -386,7 +386,7 @@ function roomSvgMarkup() {
     const a=wallFixturePoint(plan.body,item,item.offsetMm),b=wallFixturePoint(plan.body,item,item.offsetMm+item.widthMm);if(!a||!b)return '';
     const start=pos(a.xMm,a.zMm),end=pos(b.xMm,b.zMm),mid={x:(start.x+end.x)/2,y:(start.y+end.y)/2},label=fixtureLabels[item.kind]||'開口';
     const visual=item.kind==='outlet'?`<rect class="outlet-symbol" x="${mid.x-6}" y="${mid.y-8}" width="12" height="16" rx="2"/><path class="outlet-slots" d="M${mid.x-2} ${mid.y-3}v5m4 -5v5"/>`:`<line x1="${start.x}" y1="${start.y}" x2="${end.x}" y2="${end.y}" class="opening ${item.kind==='window'?'window-opening':''}"/><line class="fixture-edge" x1="${start.x}" y1="${start.y}" x2="${end.x}" y2="${end.y}"/>`;
-    return `<g class="wall-fixture ${selectedFixtureId===item.id?'selected':''}" data-fixture="${escapeHtml(item.id)}" role="button" tabindex="0" aria-label="${label}を選択"><line class="fixture-hit" x1="${start.x}" y1="${start.y}" x2="${end.x}" y2="${end.y}"/>${visual}</g>`;
+    return `<g class="wall-fixture ${selectedFixtureId===item.id?'selected':''}" data-fixture="${escapeHtml(item.id)}" data-wall-id="${escapeHtml(item.wallId)}" role="button" tabindex="0" aria-label="${label}を選択"><line class="fixture-hit" x1="${start.x}" y1="${start.y}" x2="${end.x}" y2="${end.y}"/><circle cx="${mid.x}" cy="${mid.y}" r="11" fill="transparent" class="fixture-hit-circle"/>${visual}</g>`;
   }).join('');
   const doors=doorFrames(plan.body).map(frame=>{
     const leaf=doorLeaf(frame,canvasMode==='walk'?(doorAngles[frame.id]||0):0),h=pos(frame.hinge.xMm,frame.hinge.zMm),t=pos(leaf.tip.xMm,leaf.tip.zMm);

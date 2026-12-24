@@ -824,3 +824,6 @@ body.walk-mode-active>.demo-banner{display:none}
 .purchase-furniture.active{border-color:#95ae99;background:#ecf1e9}
 .purchase-furniture small{display:block;font-size:10px;color:#6b7d70}
 @media(max-width:480px){.selection-bar:has(#add-tv-on-stand) .selection-metrics{display:none}.selection-bar:has(#add-tv-on-stand) button{min-width:35px;font-size:9px;padding:2px}.selection-bar:has(#add-tv-on-stand) button svg{width:17px;height:17px}.fixture-tools button{font-size:11px;padding-inline:5px}}
+.fixture-hit-circle{pointer-events:all}
+.wall-fixture .opening{pointer-events:none}
+.shop-search-card>div:first-child{display:grid;gap:3px}
