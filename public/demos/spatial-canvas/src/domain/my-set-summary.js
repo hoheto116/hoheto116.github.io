@@ -17,9 +17,9 @@ export function summarizeMySet(choices, productByRevision) {
 
     quantities.planned++;
     const price = choice.selectedProductRevisionId
-      ? productByRevision(choice.selectedProductRevisionId)?.body.price?.amountMinor
+      ? productByRevision(choice.selectedProductRevisionId)?.body?.price?.amountMinor
       : null;
-    if (Number.isInteger(price)) knownSubtotalMinor += price;
+    if (Number.isSafeInteger(price) && price >= 0 && Number.isSafeInteger(knownSubtotalMinor + price)) knownSubtotalMinor += price;
     else unknownCount++;
   }
 
