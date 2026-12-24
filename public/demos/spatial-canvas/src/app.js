@@ -639,7 +639,7 @@ function fpsTick(){
   applyFpsInput(forward,right,elapsed);
 }
 function applyFpsInput(forward,right,elapsed){
-  if(walkPose&&['bed','floor'].includes(walkPose.kind)&&canMovePose()){const slot=effectiveLayout().slots.find(s=>s.id===walkPose.slotId);if(!right)return;const v=rollVector(walkPose.yaw,right,elapsed);const result=walkPose.kind==='bed'?lyingStep(slot,walkBody,avatar,v.xMm,v.zMm):floorLyingStep(currentWalkWorld(),walkBody,avatar,walkPose.yaw,v.xMm,v.zMm);const distance=Math.hypot(result.position.xMm-avatar.xMm,result.position.zMm-avatar.zMm);Object.assign(avatar,result.position);walkPose.roll=(walkPose.roll||0)+Math.sign(right)*distance/Math.max(1,walkBody.widthMm)*Math.PI;walkBlocked=result.blocked;refreshScene();return;}
+  if(walkPose&&['bed','floor'].includes(walkPose.kind)&&canMovePose()){const slot=effectiveLayout().slots.find(s=>s.id===walkPose.slotId);if(!right)return;const lateral=view==='2d'&&Math.cos(walkPose.yaw)>1e-8?-right:right;const v=rollVector(walkPose.yaw,lateral,elapsed);const result=walkPose.kind==='bed'?lyingStep(slot,walkBody,avatar,v.xMm,v.zMm):floorLyingStep(currentWalkWorld(),walkBody,avatar,walkPose.yaw,v.xMm,v.zMm);const distance=Math.hypot(result.position.xMm-avatar.xMm,result.position.zMm-avatar.zMm);Object.assign(avatar,result.position);walkPose.roll=(walkPose.roll||0)+Math.sign(lateral)*distance/Math.max(1,walkBody.widthMm)*Math.PI;walkBlocked=result.blocked;refreshScene();return;}
   if(view==='2d'){movePerson(forward,right,FPS_SPEED*elapsed/1000);return;}
   if(Math.hypot(fpsStick.forward,fpsStick.right)>0){
     const next=fpsPadStep(avatar.yaw,fpsStick,elapsed/1000);

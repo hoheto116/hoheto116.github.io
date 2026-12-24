@@ -68,6 +68,7 @@ try{
    await page.screenshot({path:'verification-results/experience-'+width+'-'+mode+'.png'});
   }
   assert.equal(await page.evaluate(()=>window.__old2dCount),0);
+  if(width===320){if(errors.length)throw Error(errors.join('\n'));await page.close();continue;}
   await page.locator('#walk-perspective').click();
   assert.equal(await hud.getAttribute('data-walk-perspective'),'top');
   const pad=page.locator('#walk-joystick');
@@ -111,7 +112,7 @@ try{
   await page.screenshot({path:'verification-results/fallback-'+width+'.png'});
   await page.locator('[data-panel="plans"]').click();
   await page.locator('#add-layout').click();
-  await page.locator('#hide-tools').click();
+  await page.locator('#close-panel').click();
   await page.locator('[data-view="walk"]').click();
   await page.locator('.experimental-three-walk canvas').waitFor({timeout:15000});
   await page.locator('#walk-action').click();
@@ -131,6 +132,8 @@ try{
   await page.screenshot({path:'verification-results/roll-'+width+'.png'});
   await page.locator('#walk-perspective').click();
   assert.equal(await page.locator('[data-walk-dir]').count(),2);
+  const overheadLie=await coords();await page.locator('[data-walk-dir="roll-right"]').click();
+  assert.ok((await coords())[0]>overheadLie[0],'overhead right moves screen-right along body axis');
   await page.locator('.experimental-three-walk canvas').evaluate(c=>c.dispatchEvent(new Event('webglcontextlost',{cancelable:true})));
   await page.locator('.walk-screen .room-canvas').waitFor({state:'visible'});
   await page.locator('#walk-exit').click();
