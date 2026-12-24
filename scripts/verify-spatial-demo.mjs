@@ -20,6 +20,10 @@ try{
   await page.locator('#place-center').click();
   const frame=page.locator('.furniture-selection-frame');
   await frame.waitFor();
+  if(width<=390)assert.ok(await page.locator('.selection-bar').evaluate(e=>{
+   const rows=[...e.querySelectorAll('button')].map(b=>b.getBoundingClientRect().top);
+   return Math.max(...rows)-Math.min(...rows)<3&&e.scrollWidth<=e.clientWidth+1;
+  }),'mobile selection toolbar must fit one row');
   const id=await frame.getAttribute('data-edit-slot'),rect=page.locator('.room-canvas .furniture[data-slot="'+id+'"] rect');
   const before=Number(await rect.getAttribute('width'));
   const grip=await frame.locator('[data-edit-handle="se"]').evaluate(e=>{const m=e.getScreenCTM();return {x:m.e,y:m.f};});
@@ -30,7 +34,7 @@ try{
   assert.equal(Number(await rect.getAttribute('width')),before);
   await page.locator('#quick-delete').click();
   assert.equal(await page.locator('.room-canvas .furniture[data-slot]').count(),count);
-  await page.locator('#undo').click();
+  await page.locator('#toast-undo').click();
   assert.equal(Number(await rect.getAttribute('width')),before);
   await page.locator('#redo').click();
   assert.equal(await page.locator('.room-canvas .furniture[data-slot]').count(),count);
@@ -82,6 +86,24 @@ try{
   assert.equal(await page.evaluate(()=>window.__old2dCount),0);
   await page.waitForFunction(()=>Number(getComputedStyle(document.querySelector('#walk-view-name')).opacity)<.02,undefined,{timeout:4000});
   assert.equal(await page.locator('#walk-view-name').evaluate(e=>getComputedStyle(e).pointerEvents),'none');
+  if(width<=390){
+   const session=await page.context().newCDPSession(page);
+   const b=await pad.boundingBox(),start={x:b.x+b.width*.5+5,y:b.y+b.height*.5};
+   const before=await yaw();
+   try{
+    await session.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[start]});
+    await page.waitForTimeout(650);
+    assert.ok(await pad.evaluate(e=>e.classList.contains('joystick-active')&&getComputedStyle(e).userSelect==='none'));
+    assert.equal(await page.evaluate(()=>getSelection()?.toString()),'','long press must not select text');
+    assert.ok(Math.abs((await yaw())-before)<.01,'thumb-centred press remains neutral');
+    await session.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:start.x+b.width*.33,y:start.y}]});
+    await page.waitForTimeout(180);
+    assert.ok((await yaw())<before-.01,'drag from touch origin turns right');
+    await session.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+    const stopped=await yaw();await page.waitForTimeout(180);
+    assert.equal(await yaw(),stopped,'release must stop the turn');
+   }finally{await session.detach();}
+  }
   if(width===320){if(errors.length)throw Error(errors.join('\n'));await page.close();continue;}
   await page.locator('#walk-perspective').click();
   assert.equal(await hud.getAttribute('data-walk-perspective'),'top');
@@ -154,6 +176,29 @@ try{
   await page.locator('.experimental-three-walk[data-ready="true"] canvas').waitFor({timeout:15000});
   assert.deepEqual(await state(),fallbackState,'retry preserves position and pose');
   assert.equal(await page.locator('#walk-render-warning').isVisible(),false);
+  // T25: empty plan, place outside the door sweep and exercise open/close.
+  await page.locator('#walk-action').click();
+  await page.locator('#walk-settings').click();
+  await page.locator('#walk-place').click();
+  const floor=page.locator('.room-canvas .floor-shape');
+  await floor.waitFor();
+  const pos=await floor.evaluate(e=>{
+   const p=e.points,a=p.getItem(0),b=p.getItem(1),d=p.getItem(3),q=e.ownerSVGElement.createSVGPoint();
+   q.x=a.x+(b.x-a.x)*1400/4600+(d.x-a.x)*900/3600;q.y=a.y+(b.y-a.y)*1400/4600+(d.y-a.y)*900/3600;
+   const r=q.matrixTransform(e.getScreenCTM());return {x:r.x,y:r.y};
+  });
+  if(width<=390)await page.touchscreen.tap(pos.x,pos.y);else await page.mouse.click(pos.x,pos.y);
+  await page.locator('.experimental-three-walk[data-ready="true"] canvas').waitFor({timeout:15000});
+  const door=page.locator('#walk-door');
+  await door.waitFor({state:'visible'});const beforeDoor=await state();
+  await door.click();
+  await page.waitForFunction(()=>{const b=document.querySelector('#walk-door');return b?.dataset.doorAngle==='90'&&!b.disabled;},undefined,{timeout:5000});
+  await page.locator('#walk-perspective').click();
+  assert.equal(await door.getAttribute('data-door-angle'),'90','camera change retains door angle');
+  await page.screenshot({path:'verification-results/door-open-'+width+'.png'});
+  await door.click();
+  await page.waitForFunction(()=>{const b=document.querySelector('#walk-door');return b?.dataset.doorAngle==='0'&&!b.disabled;},undefined,{timeout:5000});
+  assert.deepEqual(await state(),beforeDoor,'door action must not move person or change pose');
   await page.locator('#walk-exit').click();
   if(errors.length)throw Error(errors.join('\\n'));
   await page.close();
