@@ -1,3 +1,4 @@
+import {readFile} from 'node:fs/promises';
 import {chromium} from 'playwright';
 import {spawn} from 'node:child_process';
 import assert from 'node:assert/strict';
@@ -12,15 +13,11 @@ try{
   await page.goto('http://127.0.0.1:4191/demos/spatial-canvas/index.html?diagnostics=1');await page.locator('#plan-select').waitFor();
   const close=()=>page.locator('#close-panel').click();
   await page.locator('[data-panel="plans"]').click();
-  const property=page.locator('[data-promotion="plans"]');await property.waitFor();
-  assert.deepEqual(await property.locator('a').evaluateAll(es=>es.map(e=>e.href)),['https://suumo.jp/','https://www.homes.co.jp/']);
-  assert.ok((await property.innerText()).includes('外部サイト'));
-  assert.doesNotMatch(await property.innerText(),/広告|PR|未提携/);
-  // Exercise the click measurement without making a request to a real external service.
-  await page.evaluate(()=>document.addEventListener('click',e=>{if(e.target.closest('[data-promotion-provider]'))e.preventDefault();},true));
-  await property.locator('[data-promotion-provider="suumo"]').click();
-  await page.locator('#add-plan').click();await page.locator('[data-promotion="new-plan"]').waitFor();
-  await page.locator('#new-room-form [aria-label="閉じる"]').click();await page.locator('[data-promotion="new-plan"]').waitFor({state:'detached'});
+  const noCommerce=async()=>{assert.equal(await page.locator('[data-promotion],a[href^="https://"],a[href^="http://"]').count(),0);};
+  await noCommerce();
+  await page.locator('#add-plan').click();await page.locator('#new-room-form').waitFor();
+  await noCommerce();
+  await page.locator('#new-room-form [aria-label="閉じる"]').click();await page.locator('#new-room-form').waitFor({state:'detached'});
   await page.locator('[data-add-fixture="window"]').click();
   const clickAt=async(x,z)=>{
    const pos=await page.locator('.room-canvas').evaluate((svg,[x,z])=>{const sc=Number(svg.dataset.planScale),margin=4600*.12+140,x0=(850-(4600+margin*2)*sc)/2,y0=(580-(3600+margin*2)*sc)/2;const p=svg.createSVGPoint();p.x=x0+margin*sc+x*sc;p.y=40+y0+(3600-z+margin)*sc;const q=p.matrixTransform(svg.getScreenCTM());return {x:q.x,y:q.y};},[x,z]);const hit=await page.evaluate(p=>document.elementFromPoint(p.x,p.y)?.outerHTML.slice(0,180),pos);await page.mouse.click(pos.x,pos.y);console.log('click',width,x,z,hit,await page.locator('#live-message').textContent(),errors);
@@ -38,7 +35,7 @@ try{
   assert.equal(await page.locator('.furniture-swatch[aria-pressed="true"]').count(),1);
   const colors=await page.locator('.furniture-swatch').evaluateAll(es=>es.map(e=>e.dataset.color));assert.equal(colors.length,new Set(colors).size);
   await page.locator('#close-furniture-edit').click();
-  await page.locator('[data-panel="products"]').click();await page.locator('.shop-search-card').waitFor();assert.equal(await page.locator('.shop-search-links a').count(),2);
+  await page.locator('[data-panel="products"]').click();await page.locator('.commerce-simple').waitFor();await noCommerce();
   await page.locator('[data-panel="sets"]').click();assert.equal(await page.locator('.set-summary').count(),1);assert.ok(await page.locator('.set-purchase-line').count()>=5);
   await close();await page.locator('.quick-start summary').click();
   assert.equal(await page.locator('#promotion-diagnostics').count(),0);
@@ -51,8 +48,7 @@ try{
   await canvas.evaluate(e=>e.dataset.keep='true');
   await page.locator('#walk-products').click();await page.locator('#walk-products-dialog[open]').waitFor();
   await page.locator('[data-walk-product-slot^="sofa-"]').click();
-  const walkCard=page.locator('[data-promotion="walk-products"]');await walkCard.waitFor();
-  assert.ok((await walkCard.innerText()).includes('ソファ'));assert.ok((await walkCard.locator('[data-promotion-provider="amazon"]').getAttribute('href')).startsWith('https://www.amazon.co.jp/'));
+  assert.ok((await page.locator('#walk-products-dialog').innerText()).includes('ソファ'));await noCommerce();
   assert.ok(await page.locator('#walk-products-dialog').evaluate(e=>{const r=e.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth+1&&r.bottom<=innerHeight+1;}));
   await page.locator('#close-walk-products').click();await page.locator('#walk-products-dialog').waitFor({state:'detached'});
   assert.equal(await canvas.getAttribute('data-keep'),'true');assert.equal(await hud.getAttribute('data-walk-x'),pose);
@@ -63,6 +59,34 @@ try{
   assert.ok((await page.locator('#tool-panel h3').first().innerText()).includes('ソファ'));
   await page.locator('#close-panel').click();await page.locator('.quick-start summary').click();
   assert.equal(await page.locator('#promotion-diagnostics').count(),0);
+  await page.locator('.quick-start summary').click();
+  await page.locator('#backup-open').click();
+  const [download]=await Promise.all([page.waitForEvent('download'),page.locator('#backup-download').click()]);
+  const file=await download.path();const backup=JSON.parse(await readFile(file,'utf8'));
+  assert.ok(backup.workspace.layouts.some(l=>l.body.slots.some(s=>s.type==='television')));
+  assert.equal(backup.format,'spatial-canvas-backup');
+  await page.locator('#backup-file').setInputFiles({name:'broken.json',mimeType:'application/json',buffer:Buffer.from('{}')});
+  await page.waitForFunction(()=>document.querySelector('#backup-status')?.classList.contains('error'));
+  assert.equal(await page.locator('#backup-restore').isDisabled(),true);
+  // Genuine local snapshot with a new project name for a visible round-trip check.
+  backup.workspace.project.name='復元の確認';
+  backup.workspace.products[0].body.sourceUrl='https://www.amazon.co.jp/';
+  await page.locator('#backup-file').setInputFiles({name:'backup.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(backup))});
+  await page.locator('#backup-preview').waitFor();
+  assert.equal(await page.locator('#backup-restore').isDisabled(),true);
+  await page.locator('#backup-close').click();
+  await page.locator('#backup-title').waitFor({state:'detached'});
+  await page.locator('#backup-open').click();
+  await page.locator('#backup-file').setInputFiles({name:'backup.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(backup))});
+  await page.locator('#backup-preview').waitFor();
+  await page.locator('#backup-confirm').check();
+  await page.locator('#backup-restore').click();
+  await page.locator('#backup-title').waitFor({state:'detached'});
+  assert.ok((await page.locator('.project-pill').textContent()).includes('復元の確認'));
+  await page.reload();await page.locator('#plan-select').waitFor();
+  assert.ok((await page.locator('.project-pill').textContent()).includes('復元の確認'));
+  assert.equal(await page.locator('.furniture[data-slot^="television-"]').count(),1);
+  await page.locator('[data-panel="products"]').click();await noCommerce();
   assert.deepEqual(external,[]);assert.equal(errors.length,0,errors.join('\n'));console.log('living browser pass '+width);
   await page.close();
  }
