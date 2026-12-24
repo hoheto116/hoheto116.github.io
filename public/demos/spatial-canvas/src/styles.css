@@ -529,6 +529,7 @@ body.walk-mode-active>.demo-banner{display:none}
 
 /* REQ-19/T19 — full-height WebGL walkthrough with independently interactive HUD. */
 #walk-view-name{display:none}
+#walk-render-warning[hidden]{display:none!important}
 .walk-immersive{position:relative;display:block;isolation:isolate;background:#b7c0bd}
 .walk-immersive .walk-scene{position:absolute;inset:0;padding:0;z-index:0}
 .walk-immersive .canvas-stage{border:0;border-radius:0}
@@ -539,7 +540,11 @@ body.walk-mode-active>.demo-banner{display:none}
 .walk-immersive .walk-heading{flex:0 1 auto;background:#1e2c2bc9;border:1px solid #ffffff35;color:#fff;border-radius:12px;padding:7px 10px;backdrop-filter:blur(8px)}
 .walk-immersive .walk-heading small{color:#e4eae5}
 .walk-immersive .walk-header button{pointer-events:auto;background:#1e2c2bc9;color:#fff;border:1px solid #ffffff50;backdrop-filter:blur(8px);min-height:44px}
-.walk-immersive #walk-view-name{display:block;position:absolute;top:calc(max(12px,env(safe-area-inset-top)) + 60px);left:50%;transform:translateX(-50%);font-size:14px;font-weight:700;letter-spacing:.04em;color:#fff;background:#172723b5;border:1px solid #fff4;border-radius:30px;padding:7px 14px;white-space:nowrap;backdrop-filter:blur(7px)}
+.walk-immersive #walk-view-name{display:block;position:absolute;top:calc(max(12px,env(safe-area-inset-top)) + 60px);left:50%;transform:translateX(-50%);font-size:14px;font-weight:700;letter-spacing:.04em;color:#fff;background:#172723b5;border:1px solid #fff4;border-radius:30px;padding:7px 14px;white-space:nowrap;backdrop-filter:blur(7px);opacity:0;pointer-events:none}
+.walk-immersive #walk-view-name.view-name-flash{animation:walk-view-flash 1.7s ease-out both}
+@keyframes walk-view-flash{0%,66%{opacity:1}100%{opacity:0}}
+@media(prefers-reduced-motion:reduce){.walk-immersive #walk-view-name.view-name-flash{animation-timing-function:steps(1,end)}}
+.walk-immersive #walk-render-warning{position:absolute;top:calc(max(12px,env(safe-area-inset-top)) + 105px);left:50%;transform:translateX(-50%);font-size:12px;padding:6px 12px;border-radius:12px;white-space:nowrap}
 .walk-immersive .walk-dock{position:absolute;z-index:3;inset:auto 0 0;max-height:none;background:transparent;border:0;padding:8px max(18px,env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom)) max(18px,env(safe-area-inset-left));pointer-events:none;overflow:visible;gap:8px}
 .walk-immersive .walk-readout{width:max-content;max-width:100%;min-height:36px;border:1px solid #fff4;border-radius:10px;background:#172723b5;color:#fff;padding:3px 5px 3px 9px;backdrop-filter:blur(7px);pointer-events:none;align-self:flex-end}
 .walk-immersive .walk-readout span:first-child{flex:0 1 auto;max-width:min(58vw,360px);font-size:11px}
@@ -570,6 +575,7 @@ body.walk-mode-active>.demo-banner{display:none}
  .walk-immersive .walk-heading{padding:5px 7px;gap:5px;max-width:67vw}
  .walk-immersive .walk-heading small{font-size:9px}
  .walk-immersive #walk-view-name{top:62px}
+ .walk-immersive #walk-render-warning{top:103px}
  .walk-immersive .walk-dock{padding:5px 10px max(10px,env(safe-area-inset-bottom));gap:5px}
  .walk-immersive .walk-control-row,.walk-immersive.walk-fps .walk-control-row{grid-template-columns:minmax(90px,1fr) minmax(88px,auto) minmax(58px,88px);gap:5px}
  .walk-immersive .walk-roll-group{gap:4px}
@@ -581,6 +587,7 @@ body.walk-mode-active>.demo-banner{display:none}
 @media(max-height:500px) and (orientation:landscape){
  .walk-immersive .walk-header{padding:5px 10px 0}
  .walk-immersive #walk-view-name{top:9px}
+ .walk-immersive #walk-render-warning{top:47px}
  .walk-immersive .walk-dock{padding:4px 10px 6px}
  .walk-immersive .walk-control-row,.walk-immersive.walk-fps .walk-control-row{grid-template-columns:1fr auto 84px}
  .walk-immersive .walk-readout{min-height:30px}

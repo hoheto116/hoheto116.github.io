@@ -57,10 +57,13 @@ let orbit = {...DEFAULT_ORBIT};
 let focusView = false;
 let avatar = null, walkTrail = [], walkPlacing = false, walkBlocked = null;
 let walkPose=null, walkPerspective='fps';
-const enhancedWalk=()=>new URLSearchParams(location.search).has('experimentalThree');
+// New walkthrough is the default on every device; explicit opt-out is for compatibility.
+const enhancedWalk=()=>new URLSearchParams(location.search).get('experimentalThree')!=='0';
 const rolling=()=>enhancedWalk()&&['bed','floor'].includes(walkPose?.kind);
 const walkViewName=()=>view==='2d'?'上から':walkPerspective==='tps'?'後ろから':'一人称視点';
-let walkWebglFailed=false;
+let walkWebglFailed=false,lastWalkViewName=null;
+// The perspective WebGL camera's right is -X when facing +Z; the SVG and overhead plan's right is +X.
+const walkViewRightSign=()=>view==='walk'&&enhancedWalk()&&!walkWebglFailed?-1:1;
 let walkBody = {...DEFAULT_BODY}, trailVisible = true;
 let walkTimer = null;
 let family=[],familyTimer=null,familyState={seed:42,tick:0,headings:{}};
@@ -564,7 +567,7 @@ function startWalk(mode,place=false){
   if(canvasMode==='walk'&&!place&&!walkPlacing&&!walkSettingsOpen&&view===mode)return;
   if(!ensureAvatar())return;
   if(place&&walkPose&&!standUp())return;
-  if(canvasMode!=='walk'){walkWebglFailed=false;walkPerspective=enhancedWalk()?'tps':'fps';walkReturn={view,canvasMode,focusView,canvasZoom,canvasPan:{...canvasPan}};}
+  if(canvasMode!=='walk'){walkWebglFailed=false;lastWalkViewName=null;walkPerspective=enhancedWalk()?'tps':'fps';walkReturn={view,canvasMode,focusView,canvasZoom,canvasPan:{...canvasPan}};}
   stopWalkHold();activePanel=null;placementType=null;canvasMode='walk';walkPlacing=place;walkSettingsOpen=false;view=mode==='walk'?'walk':'2d';canvasZoom=1;canvasPan={x:0,y:0};render();
 }
 function endWalk(){
@@ -603,13 +606,13 @@ function stepPerson(direction){
   if(walkPose)return;
   const a=avatar;let forward=0,right=0;
   if(direction==='forward')forward=1;if(direction==='back')forward=-1;if(direction==='left')right=-1;if(direction==='right')right=1;
-  if(direction==='turn-left'||direction==='turn-right'){a.yaw+=(direction==='turn-left'?-1:1)*Math.PI/12;walkBlocked=null;refreshScene();return;}
+  if(direction==='turn-left'||direction==='turn-right'){a.yaw+=(direction==='turn-left'?-1:1)*walkViewRightSign()*Math.PI/12;walkBlocked=null;refreshScene();return;}
   movePerson(forward,right,120);
 }
 function movePerson(forward,right,step=120){
   if(canvasMode!=='walk'||walkPlacing||walkSettingsOpen||walkPose||!avatarForLayout()||(!forward&&!right))return;
   const a=avatar,world=currentWalkWorld();
-  const v=walkVector(forward,view==='walk'&&new URLSearchParams(location.search).has('experimentalThree')?-right:right,view==='walk'?a.yaw:0,step);
+  const v=walkVector(forward,right*walkViewRightSign(),view==='walk'?a.yaw:0,step);
   if(view!=='walk')a.yaw=Math.atan2(v.xMm,v.zMm);
   const result=family.length?(()=>{const p=stepPeople(world,[familySelf(),...family],{self:{dx:v.xMm,dz:v.zMm}})[0];return {position:{xMm:p.xMm,zMm:p.zMm},blocked:p.blocked};})():walkStep(world,walkBody,a,v.xMm,v.zMm);
   if(result.position.xMm!==a.xMm||result.position.zMm!==a.zMm){
@@ -623,14 +626,14 @@ function placeWalker(event,svg){
   setAvatarAt(target);walkPlacing=false;walkBlocked=null;startWalk('walk');
 }
 function stopButtonHold(){if(walkTimer){clearInterval(walkTimer);walkTimer=null;}}
-function fpsReady(){return canvasMode==='walk'&&(view==='walk'||(new URLSearchParams(location.search).has('experimentalThree')&&view==='2d'))&&!walkPlacing&&!walkSettingsOpen&&!!avatarForLayout();}
+function fpsReady(){return canvasMode==='walk'&&(view==='walk'||(enhancedWalk()&&view==='2d'))&&!walkPlacing&&!walkSettingsOpen&&!!avatarForLayout();}
 function fpsInput(){
   const key=walkKeyVector(fpsKeys);
   if(rolling())return {forward:0,right:key.right};
   return Math.hypot(fpsStick.forward,fpsStick.right)>0?fpsStick:key;
 }
 function stopFpsTimer(){if(fpsTimer!==null){clearInterval(fpsTimer);fpsTimer=null;}}
-function canMovePose(){return !walkPose||(new URLSearchParams(location.search).has('experimentalThree')&&['bed','floor'].includes(walkPose.kind));}
+function canMovePose(){return !walkPose||(enhancedWalk()&&['bed','floor'].includes(walkPose.kind));}
 function fpsTick(){
   const now=performance.now(),elapsed=Math.min(80,Math.max(0,now-fpsLast));fpsLast=now;
   if(!fpsReady()||!canMovePose()){stopWalkHold();return;}
@@ -639,10 +642,10 @@ function fpsTick(){
   applyFpsInput(forward,right,elapsed);
 }
 function applyFpsInput(forward,right,elapsed){
-  if(walkPose&&['bed','floor'].includes(walkPose.kind)&&canMovePose()){const slot=effectiveLayout().slots.find(s=>s.id===walkPose.slotId);if(!right)return;const lateral=view==='2d'&&Math.cos(walkPose.yaw)>1e-8?-right:right;const v=rollVector(walkPose.yaw,lateral,elapsed);const result=walkPose.kind==='bed'?lyingStep(slot,walkBody,avatar,v.xMm,v.zMm):floorLyingStep(currentWalkWorld(),walkBody,avatar,walkPose.yaw,v.xMm,v.zMm);const distance=Math.hypot(result.position.xMm-avatar.xMm,result.position.zMm-avatar.zMm);Object.assign(avatar,result.position);walkPose.roll=(walkPose.roll||0)+Math.sign(lateral)*distance/Math.max(1,walkBody.widthMm)*Math.PI;walkBlocked=result.blocked;refreshScene();return;}
+  if(walkPose&&['bed','floor'].includes(walkPose.kind)&&canMovePose()){const slot=effectiveLayout().slots.find(s=>s.id===walkPose.slotId);if(!right)return;const lateral=view==='2d'?(Math.cos(walkPose.yaw)>1e-8?-right:right):-right*walkViewRightSign();const v=rollVector(walkPose.yaw,lateral,elapsed);const result=walkPose.kind==='bed'?lyingStep(slot,walkBody,avatar,v.xMm,v.zMm):floorLyingStep(currentWalkWorld(),walkBody,avatar,walkPose.yaw,v.xMm,v.zMm);const distance=Math.hypot(result.position.xMm-avatar.xMm,result.position.zMm-avatar.zMm);Object.assign(avatar,result.position);walkPose.roll=(walkPose.roll||0)+Math.sign(lateral)*distance/Math.max(1,walkBody.widthMm)*Math.PI;walkBlocked=result.blocked;refreshScene();return;}
   if(view==='2d'){movePerson(forward,right,FPS_SPEED*elapsed/1000);return;}
   if(Math.hypot(fpsStick.forward,fpsStick.right)>0){
-    const next=fpsPadStep(avatar.yaw,fpsStick,elapsed/1000);
+    const next=fpsPadStep(avatar.yaw,fpsStick,elapsed/1000,walkViewRightSign());
     avatar.yaw=next.yaw;
     if(next.forward||next.right)movePerson(next.forward,next.right,FPS_SPEED*elapsed/1000);
     else {walkBlocked=null;refreshScene();}
@@ -663,7 +666,7 @@ function releaseMouseLook(){
 }
 function lookBy(dx,dy){
   if(!fpsReady()||view==='2d'||!Number.isFinite(dx)||!Number.isFinite(dy))return;
-  avatar.yaw+=dx*.008;
+  avatar.yaw+=dx*.008*walkViewRightSign();
   const limit=walkPose&&walkPose.kind!=='sit'?Math.PI*.48:Math.PI/4;
   avatar.pitch=Math.max(-limit,Math.min(limit,avatar.pitch-dy*.006));refreshScene();
 }
@@ -763,17 +766,22 @@ function walkHud(){
 }
 function updateExperimentalWalkCamera(){
  if(!experimentalViewport||!avatarForLayout())return;
- if(view==='2d'){experimentalViewport.setOverhead(currentPlan().body);experimentalViewport.setActors([{...avatar,id:'self',body:walkBody,pose:walkPose},...family.map(p=>({...p,yaw:Math.PI/2-(familyState.headings[p.id]??0)}))]);return;}
+ if(view==='2d'){experimentalViewport.setOverhead(currentPlan().body,false);experimentalViewport.setActors([{...avatar,id:'self',body:walkBody,pose:walkPose},...family.map(p=>({...p,yaw:Math.PI/2-(familyState.headings[p.id]??0)}))]);return;}
  const eye={...avatar,...walkBody,eyeMm:walkPose?.eyeMm??walkBody.eyeMm};
  const camera=walkPerspective==='tps'?thirdPersonCamera(currentWalkWorld(),walkBody,avatar,walkPose):eye;
- experimentalViewport.setCamera(camera);
+ experimentalViewport.setCamera(camera,false);
  experimentalViewport.setActors([...(camera.thirdPerson?[{...avatar,id:'self',body:walkBody,pose:walkPose}]:[]),...family.map(p=>({...p,yaw:Math.PI/2-(familyState.headings[p.id]??0)}))]);
 }
 function updateWalkViewLabel(){
  const screen=root.querySelector('.walk-screen'),hud=root.querySelector('.walk-hud');
  screen?.classList.toggle('walk-fps',view==='walk');screen?.classList.toggle('walk-plan',view==='2d');
  if(hud)hud.dataset.walkPerspective=view==='2d'?'top':walkPerspective;
- const label=root.querySelector('#walk-view-name');if(label)label.textContent=walkViewName();
+ const label=root.querySelector('#walk-view-name'),name=walkViewName();
+ if(label&&label.textContent!==name)label.textContent=name;
+ if(label&&!walkPlacing&&name!==lastWalkViewName){
+  lastWalkViewName=name;
+  label.classList.remove('view-name-flash');void label.offsetWidth;label.classList.add('view-name-flash');
+ }
  const pad=root.querySelector('#walk-joystick');if(pad)pad.setAttribute('aria-label',view==='2d'?'移動パッド':'3Dパッド（前後移動・左右旋回）');
  const hint=root.querySelector('.walk-stick-group>small');if(hint)hint.textContent=view==='2d'?'移動':'前後移動・左右旋回';
 }
@@ -792,7 +800,7 @@ function cycleWalkView(){
 }
 function restoreWalkFallback(stage,host){
  walkWebglFailed=true;experimentalViewport?.dispose();experimentalViewport=null;host?.remove();
- if(stage.isConnected){stage.innerHTML=roomSvgMarkup();applyCanvasViewport();announce('3Dを利用できないため簡易表示に切り替えました',true);}
+ if(stage.isConnected){stage.innerHTML=roomSvgMarkup();applyCanvasViewport();const warning=root.querySelector('#walk-render-warning');if(warning)warning.hidden=false;announce('3Dを利用できないため簡易表示に切り替えました',true);}
 }
 async function openExperimentalWalk(){
  const generation=++experimentalGeneration,stage=root.querySelector('.canvas-stage'),host=stage?.querySelector('.experimental-three-walk');
@@ -810,9 +818,9 @@ function renderWalkScreen(){
   const publicDemo=!!document.querySelector('.demo-banner');
   const useWebgl=enhancedWalk()&&!walkPlacing&&!walkWebglFailed;
   const stageContent=useWebgl?'<div class="experimental-three-walk"><span class="walk-loading" role="status">3Dを準備中…</span></div>':roomSvgMarkup();
-  root.innerHTML=`<div class="walk-screen ${view==='walk'?'walk-fps':'walk-plan'} ${enhancedWalk()?'walk-immersive':''} ${walkPlacing?'walk-placing':''} ${walkSettingsOpen?'walk-settings-open':''}"><header class="walk-header"><div class="walk-heading">${walkerIcon()}<div><strong>動線確認</strong><small>${publicDemo?'合成データ・個人情報入力禁止':'簡易動線確認・配置は変更しません'}</small></div></div><span id="walk-view-name" role="status" aria-live="polite">${walkViewName()}</span><div class="walk-view-tabs" ${new URLSearchParams(location.search).has('experimentalThree')?'hidden':''} role="group" aria-label="歩行の視点"><button id="walk-view-2d" aria-pressed="${view==='2d'}">${new URLSearchParams(location.search).has('experimentalThree')?'上から':'2D'}</button><button id="walk-view-fps" aria-pressed="${view==='walk'&&walkPerspective==='fps'}">${new URLSearchParams(location.search).has('experimentalThree')?'FPS':'3D'}</button>${new URLSearchParams(location.search).has('experimentalThree')?`<button id="walk-view-tps" aria-pressed="${view==='walk'&&walkPerspective==='tps'}">TPS</button>`:''}</div><button id="walk-household" class="family-button" aria-label="家族の動線確認" aria-haspopup="dialog">${family.length?`家族 ${family.length}人`:'家族'}</button><button class="walk-close" id="walk-exit" aria-label="配置モードに戻る">×</button></header><main class="walk-scene"><div class="canvas-stage mode-walk ${walkPlacing?'placing':''}">${stageContent}</div></main>${walkHud()}<div id="live-message" class="toast" role="status" aria-live="polite"></div></div>`;
+  root.innerHTML=`<div class="walk-screen ${view==='walk'?'walk-fps':'walk-plan'} ${enhancedWalk()?'walk-immersive':''} ${walkPlacing?'walk-placing':''} ${walkSettingsOpen?'walk-settings-open':''}"><header class="walk-header"><div class="walk-heading">${walkerIcon()}<div><strong>動線確認</strong><small>${publicDemo?'合成データ・個人情報入力禁止':'簡易動線確認・配置は変更しません'}</small></div></div><span id="walk-view-name" role="status" aria-live="polite">${walkViewName()}</span><button id="walk-render-warning" ${walkWebglFailed&&!walkPlacing?'':'hidden'} title="3D表示を再試行">簡易表示 · 3D再試行</button><div class="walk-view-tabs" ${enhancedWalk()?'hidden':''} role="group" aria-label="歩行の視点"><button id="walk-view-2d" aria-pressed="${view==='2d'}">${enhancedWalk()?'上から':'2D'}</button><button id="walk-view-fps" aria-pressed="${view==='walk'&&walkPerspective==='fps'}">${enhancedWalk()?'FPS':'3D'}</button>${enhancedWalk()?`<button id="walk-view-tps" aria-pressed="${view==='walk'&&walkPerspective==='tps'}">TPS</button>`:''}</div><button id="walk-household" class="family-button" aria-label="家族の動線確認" aria-haspopup="dialog">${family.length?`家族 ${family.length}人`:'家族'}</button><button class="walk-close" id="walk-exit" aria-label="配置モードに戻る">×</button></header><main class="walk-scene"><div class="canvas-stage mode-walk ${walkPlacing?'placing':''}">${stageContent}</div></main>${walkHud()}<div id="live-message" class="toast" role="status" aria-live="polite"></div></div>`;
   bindWalkEvents();bindFpsControls();bindCanvasNavigation();applyCanvasViewport();
-  if(enhancedWalk())updateWalkViewLabel();
+  if(enhancedWalk()){if(walkPlacing)lastWalkViewName=null;updateWalkViewLabel();}
   if(useWebgl)openExperimentalWalk();
   root.querySelector('.canvas-stage')?.addEventListener('click',event=>{
     if(walkPlacing&&view==='2d'){const svg=root.querySelector('.room-canvas');if(svg&&event.target.closest('.floor-shape,.floor-covering'))placeWalker(event,svg);else announce('空いている床面を選んでください',true);}
@@ -1011,7 +1019,7 @@ function render() {
     <div class="editor-toolbar"><div class="toolbar-right"><label class="select-wrap"><span class="sr-only">間取りを切り替え</span><select id="plan-select">${opts.plans}</select><span>⌄</span></label><label class="select-wrap layout-select"><span class="sr-only">配置案を切り替え</span><select id="layout-select">${opts.layouts}</select><span>⌄</span></label><div class="view-toggle"><button class="${view==='2d'?'active':''}" data-view="2d" aria-pressed="${view==='2d'}">2D</button><button class="${view==='3d'?'active':''}" data-view="3d" aria-pressed="${view==='3d'}">3D</button><button class="${view==='walk'?'active':''}" data-view="walk" aria-pressed="${view==='walk'}">目線</button></div></div>
     <div class="editor-right-actions"><span class="editor-size">${fmt(dim.widthMm)} × ${fmt(dim.depthMm)} mm · 天井 ${plan.body.ceilingMm==null?'未入力':fmt(plan.body.ceilingMm)+' mm'}</span><button id="person-drop" class="person-drop" title="人型を床面へドラッグ。タップで位置を指定" aria-label="人型を配置（ドラッグまたはタップ）">${walkerIcon()}<span>人を置く</span></button></div></div>
     <div class="canvas-wrap"><div class="canvas-card"><div class="canvas-topline"><div class="canvas-tools"><button class="canvas-tool mode-tool ${canvasMode==='select'?'active':''}" id="select-mode" aria-label="選択・移動" aria-pressed="${canvasMode==='select'}">${toolIcon('select')}</button><button class="canvas-tool mode-tool ${canvasMode==='pan'?'active':''}" id="pan-mode" aria-label="表示を移動" aria-pressed="${canvasMode==='pan'}">${toolIcon('hand')}</button>${view==='3d'?`<button class="canvas-tool mode-tool ${canvasMode==='orbit'?'active':''}" id="orbit-mode" title="部屋を回転" aria-label="部屋を回転" aria-pressed="${canvasMode==='orbit'}">${toolIcon('orbit')}</button>`:''}<span class="tool-separator"></span><button class="canvas-tool" aria-label="ズームアウト" id="zoom-out">−</button><span class="zoom-label" aria-label="ズーム率">${Math.round(canvasZoom*100)}%</span><button class="canvas-tool" aria-label="ズームイン" id="zoom-in">＋</button></div><div class="canvas-actions"><button class="canvas-tool focus-toggle" id="focus-view" aria-label="${focusView?'通常表示へ戻る':'キャンバス最大化'}">${toolIcon('fit')}<span>${focusView?'戻る':'拡大'}</span></button><button class="canvas-tool fit-button" id="fit-view" aria-label="全体を表示">${toolIcon('fit')}<span>全体</span></button><button class="canvas-tool simplified-toggle ${simplifiedMode?'active':''}" id="simplified-toggle" aria-pressed="${simplifiedMode}" aria-label="軽量表示">◌ <span>軽量表示</span></button></div></div>
-    <div class="canvas-stage mode-${canvasMode} ${placementType||walkPlacing?'placing':''}">${roomSvgMarkup()}${view==='2d'?'<span class="north-marker" aria-label="北">N<span>↑</span></span>':''}${selectionMarkup()}</div>${view==='3d'&&new URLSearchParams(location.search).has('experimentalThree')?'<button id="experimental-three" class="button button-light">試験3D切替</button>':''}
+    <div class="canvas-stage mode-${canvasMode} ${placementType||walkPlacing?'placing':''}">${roomSvgMarkup()}${view==='2d'?'<span class="north-marker" aria-label="北">N<span>↑</span></span>':''}${selectionMarkup()}</div>${view==='3d'&&enhancedWalk()?'<button id="experimental-three" class="button button-light">試験3D切替</button>':''}
     <div class="canvas-footer"><span><span class="legend-wall"></span> 壁 <span class="legend-furniture"></span> 家具</span><span>座標 mm · ${view==='walk'?'人物目線・簡易透視':view==='3d'?'3D・回転表示':'2D平面図'}</span></div></div>
     <div class="workspace-status"><span>${slots.length} 点 · ${area} m²</span>${mySet?`<button data-panel-open="budget" class="amount-status">${formatYen(mySetSummary(mySet).knownSubtotalMinor)}<small> 購入予定・既知</small></button>`:''}<button class="check-status ${issues.length?'attention':''}" data-panel-open="issues">${issues.length?`! ${issues.length} 件の確認事項`:'✓ 大きな問題なし'}</button></div></div></section>${panelMarkup(issues.length)}</main>
     <div id="live-message" class="toast" role="status" aria-live="polite"></div></div>`;
@@ -1248,8 +1256,9 @@ function bindWalkEvents(){
   };
   tapControl('#walk-action',toggleWalkAction);
   tapControl('#walk-perspective',cycleWalkView);
+  tapControl('#walk-render-warning',()=>{stopWalkHold();walkWebglFailed=false;render();});
   root.querySelector('#walk-exit')?.addEventListener('click',endWalk);
-  root.querySelector('#walk-household')?.addEventListener('click',()=>{stopWalkHold();if(new URLSearchParams(location.search).has('experimentalThree'))openFamilyDialog();else openHouseholdPanel(currentWalkWorld(),currentPlan().body,effectiveLayout());});
+  root.querySelector('#walk-household')?.addEventListener('click',()=>{stopWalkHold();if(enhancedWalk())openFamilyDialog();else openHouseholdPanel(currentWalkWorld(),currentPlan().body,effectiveLayout());});
   root.querySelector('#walk-settings')?.addEventListener('click',()=>{stopWalkHold();walkSettingsOpen=!walkSettingsOpen;render();});
   root.querySelector('#cancel-walk-placement')?.addEventListener('click',()=>{walkPlacing=false;if(enhancedWalk()){view='walk';walkPerspective='tps';}render();});
   root.querySelector('#trail-visible')?.addEventListener('change',e=>{trailVisible=e.target.checked;render();});
@@ -1271,7 +1280,7 @@ function bindWalkEvents(){
   tapControl('#walk-view-tps',()=>{stopWalkHold();walkPerspective='tps';view='walk';render();});
   for(const [id,mode] of [['#walk-view-2d','2d'],['#walk-view-fps','walk']]){
     const control=root.querySelector(id);if(!control)continue;
-    const switchView=()=>{if(new URLSearchParams(location.search).has('experimentalThree')&&canvasMode==='walk'&&!walkPlacing){stopWalkHold();if(mode==='walk')walkPerspective='fps';view=mode;render();}else startWalk(mode);};
+    const switchView=()=>{if(enhancedWalk()&&canvasMode==='walk'&&!walkPlacing){stopWalkHold();if(mode==='walk')walkPerspective='fps';view=mode;render();}else startWalk(mode);};
     control.addEventListener('click',switchView);
     // Touch uses an explicit short press, not a compatibility click following
     // a preceding drag. Mouse and keyboard retain the native click route.

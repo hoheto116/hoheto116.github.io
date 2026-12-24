@@ -9,9 +9,9 @@ try{
  browser=await chromium.launch({args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']});
  await mkdir('verification-results',{recursive:true});
  for(const width of [1440,390,320]){
-  const page=await browser.newPage({viewport:{width,height:width===390?844:width===320?568:900},hasTouch:width<=390});
+  const page=await browser.newPage({viewport:{width,height:width===390?844:width===320?568:900},hasTouch:width<=390,isMobile:width<=390,deviceScaleFactor:width<=390?2:1});
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
-  await page.goto('http://localhost:4173/demos/spatial-canvas/index.html?experimentalThree=1');
+  await page.goto('http://localhost:4173/demos/spatial-canvas/index.html');
   // Verify that the built Pages demo contains the new 2D edit controls.
   await page.locator('.room-canvas').waitFor();
   const count=await page.locator('.room-canvas .furniture[data-slot]').count();
@@ -54,6 +54,11 @@ try{
   assert.equal(await page.locator('#walk-view-name').innerText(),'後ろから');
   assert.equal(await page.locator('#walk-perspective').innerText(),'目線切替');
   const canvas=page.locator('.experimental-three-walk canvas');
+  const pad=page.locator('#walk-joystick');
+  const yaw=async()=>Number(await hud.getAttribute('data-walk-yaw'));
+  const press=async(dx,dy)=>{const b=await pad.boundingBox();assert.ok(b);await page.mouse.move(b.x+b.width/2,b.y+b.height/2);await page.mouse.down();try{await page.mouse.move(b.x+b.width*(.5+dx*.35),b.y+b.height*(.5+dy*.35));await page.waitForTimeout(220);}finally{await page.mouse.up();}};
+  const tapSide=async(dx)=>{const b=await pad.boundingBox();assert.ok(b);await page.touchscreen.tap(b.x+b.width*(.5+dx*.35),b.y+b.height/2);};
+  const turn=async(dx)=>width<=390?tapSide(dx):press(dx,0);
   await canvas.evaluate(c=>c.dataset.identity='retained');
   await page.evaluate(()=>{window.__old2dCount=0;const stage=document.querySelector('.canvas-stage');new MutationObserver(()=>{if(stage.querySelector('.room-canvas'))window.__old2dCount++;}).observe(stage,{childList:true,subtree:true});});
   const stage=await page.locator('.canvas-stage').boundingBox();
@@ -65,14 +70,21 @@ try{
    assert.equal(await canvas.getAttribute('data-identity'),'retained','same WebGL canvas');
    assert.equal(await page.locator('.walk-screen .room-canvas').count(),0);
    assert.deepEqual(await state(),initial,'view change must preserve body state');
+   assert.equal(await page.locator('#walk-view-name').evaluate(e=>getComputedStyle(e).animationName),'walk-view-flash','view name flashes on change');
+   if(mode!=='top'){
+    const before=await yaw();await turn(1);const right=await yaw();
+    assert.ok(right<before-.001,mode+' pad right turns screen-right');
+    await turn(-1);assert.ok((await yaw())>right+.001,mode+' pad left turns screen-left');
+    assert.deepEqual(await state(),initial,'lateral pad input turns without displacement');
+   }
    await page.screenshot({path:'verification-results/experience-'+width+'-'+mode+'.png'});
   }
   assert.equal(await page.evaluate(()=>window.__old2dCount),0);
+  await page.waitForFunction(()=>Number(getComputedStyle(document.querySelector('#walk-view-name')).opacity)<.02,undefined,{timeout:4000});
+  assert.equal(await page.locator('#walk-view-name').evaluate(e=>getComputedStyle(e).pointerEvents),'none');
   if(width===320){if(errors.length)throw Error(errors.join('\n'));await page.close();continue;}
   await page.locator('#walk-perspective').click();
   assert.equal(await hud.getAttribute('data-walk-perspective'),'top');
-  const pad=page.locator('#walk-joystick');
-  const press=async(dx,dy)=>{const b=await pad.boundingBox();assert.ok(b);await page.mouse.move(b.x+b.width/2,b.y+b.height/2);await page.mouse.down();try{await page.mouse.move(b.x+b.width*(.5+dx*.35),b.y+b.height*(.5+dy*.35));await page.waitForTimeout(220);}finally{await page.mouse.up();}};
   const coords=async()=>(await state()).slice(0,2).map(Number);
   const a=await coords();await press(1,0);const b=await coords();
   assert.ok(b[0]>=a[0]&&Math.abs(b[1]-a[1])<1,'TOP right must not move left or change Z');
@@ -136,6 +148,12 @@ try{
   assert.ok((await coords())[0]>overheadLie[0],'overhead right moves screen-right along body axis');
   await page.locator('.experimental-three-walk canvas').evaluate(c=>c.dispatchEvent(new Event('webglcontextlost',{cancelable:true})));
   await page.locator('.walk-screen .room-canvas').waitFor({state:'visible'});
+  await page.locator('#walk-render-warning').waitFor({state:'visible'});
+  const fallbackState=await state();
+  await page.locator('#walk-render-warning').click();
+  await page.locator('.experimental-three-walk[data-ready="true"] canvas').waitFor({timeout:15000});
+  assert.deepEqual(await state(),fallbackState,'retry preserves position and pose');
+  assert.equal(await page.locator('#walk-render-warning').isVisible(),false);
   await page.locator('#walk-exit').click();
   if(errors.length)throw Error(errors.join('\\n'));
   await page.close();
