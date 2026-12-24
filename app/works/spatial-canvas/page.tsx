@@ -1,6 +1,6 @@
 import Link from 'next/link';
 
-const demo = '/demos/spatial-canvas/index.html?v=phase4-20261224&experimentalThree=1';
+const demo = '/demos/spatial-canvas/index.html?v=interaction-cb7dea9&experimentalThree=1';
 
 export default function SpatialCanvasPage() {
   return <main>
@@ -31,15 +31,15 @@ export default function SpatialCanvasPage() {
       <div className="screen-grid" aria-label="スマートフォンでの操作例">
         <figure style={{ maxWidth: 300, marginInline: 'auto' }}>
           <img src="/images/spatial-canvas/demo-mobile-tools.jpg?v=3f80d1f" alt="間取りを表示したまま家具ツールを開くスマートフォン画面" width={390} height={844} style={{ width: '100%', height: 'auto' }} />
-          <figcaption>家具 — 一覧から選び、床面をタップして配置。</figcaption>
+          <figcaption>家具 — 一覧から床面へドラッグして配置。タップ操作も可能。</figcaption>
         </figure>
         <figure style={{ maxWidth: 300, marginInline: 'auto' }}>
           <img src="/images/spatial-canvas/demo-mobile-details.jpg?v=3f80d1f" alt="家具を選択し設定パネルを開いたスマートフォン画面" width={390} height={844} style={{ width: '100%', height: 'auto' }} />
-          <figcaption>詳細 — 家具を選び、寸法や位置を編集。</figcaption>
+          <figcaption>詳細 — 数値入力でも寸法や位置を編集できる。</figcaption>
         </figure>
       </div>
       <h2>2Dの動線確認と人物目線</h2>
-      <p>右上の人型を床面へドラッグすると、3D歩行専用画面が開きます。動線画面は上部の表示切替・終了、中央のキャンバス、下部の操作領域を分離。2Dでは人型の経路を確認し、3D目線ではミニマップで現在位置・向きを確認しながら室内を歩けます。スマートフォンではパッドの前後で前進・後退し、前後寄りの斜めでは向きを保って移動します。左右寄りの入力は押している間その場で旋回します。もう一方の指で画面をスワイプして見回せます。PCではWASDの同時押しとマウス視点で移動・見回しができます。身体幅・身長・目線の高さを設定でき、人物は家具や購入予算には加算されません。</p>
+      <p>右上の人型を床面へドラッグすると、3D歩行専用画面が開きます。動線画面は上部の家族・終了、中央のキャンバス、下部の操作領域を分離。下部の目線切替ボタンでFPS・TPS・上からの視点を順に切り替え、同じ部屋で位置と向きを保ちながら確認できます。スマートフォンではパッドの前後で前進・後退し、前後寄りの斜めでは向きを保って移動します。左右寄りの入力は押している間その場で旋回します。もう一方の指で画面をスワイプして見回せます。PCではWASDの同時押しとマウス視点で移動・見回しができます。身体幅・身長・目線の高さを設定でき、人物は家具や購入予算には加算されません。</p>
       <div className="screen-grid" aria-label="人物を移動する操作例">
         <figure style={{ maxWidth: 300, marginInline: 'auto' }}>
           <img src="/images/spatial-canvas/demo-mobile-walk-2d.jpg?v=3f80d1f" alt="スマートフォンの歩行専用2D画面と独立した移動操作領域" width={390} height={844} style={{ width: '100%', height: 'auto' }} />
@@ -51,7 +51,7 @@ export default function SpatialCanvasPage() {
         </figure>
       </div>
       <h2>部屋の中で暮らす体験</h2>
-      <p>目線切替でFPSとTPS（三人称）を選べます。椅子・ベッドに近づくと座る・寝るアクション、空いた床では寝転ぶアクションを実行できます。品質確認版では上方視点への切替、寝転んだ状態での移動、複数人物の生活動作も試せます。配置案には影響しません。TPSカメラが壁などに干渉する狭い位置はFPSに戻ります。</p>
+      <p>目線切替でFPS・TPS（三人称）・上からの視点を選べます。椅子・ベッドに近づくと座る・寝るアクション、空いた床では寝転ぶアクションを実行できます。「家族」から成人・子どもの人数を指定し、同じ3D空間に人物を呼んで、互いと家具を避けながら移動する様子も確認できます。配置案には影響しません。TPSカメラが壁などに干渉する狭い位置はFPSに戻ります。</p>
       <div className="screen-grid" aria-label="三人称と姿勢の体験例">
         <figure style={{maxWidth:300,marginInline:'auto'}}><img src="/images/spatial-canvas/demo-mobile-tps.jpg?v=req24-20261222" alt="人物の後ろから部屋を確認する三人称表示" width={390} height={844} style={{width:'100%',height:'auto'}}/><figcaption>TPS — 人物と家具の位置関係を確認。</figcaption></figure>
         <figure><img src="/images/spatial-canvas/demo-furniture-overlap.jpg?v=616ff2b" alt="机の下にラグを敷き椅子を配置した合成サンプルの検証画面" width={1440} height={900} style={{width:'100%',height:'auto'}}/><figcaption>配置検証 — ラグと家具の重なり、椅子の引き出し例。</figcaption></figure>
@@ -60,9 +60,9 @@ export default function SpatialCanvasPage() {
       <p>家具は抽象形状で表示し、未知寸法には仮寸法を使用します。動線は単一室内の簡易検討機能で、実際の通行可否や施工・バリアフリー適合を保証しません。</p>
       <h2>デモの体験方法</h2>
       <ol>
-        <li>「家具」から椅子などを選び、床面をタップまたはクリックして配置する。</li>
-        <li>家具をドラッグし、2D／3Dを切り替える。3Dの「回転」に切り替えてドラッグすると、家具を動かさずに部屋を見回せる。選択した家具は「詳細」で寸法・位置などを設定できる。</li>
-        <li>右上の人型を床面へドラッグする（タップでも開始位置を指定可）。専用画面で3D目線と2Dを切り替える。3Dではスマートフォンの前後移動・左右旋回パッドと画面スワイプ、PCのWASDと「マウス視点」（Escで解除）で操作する。2Dは方向ボタンまたは矢印キーで歩く。「目線切替」と、利用可能な姿勢アクションも試してから、右上の×で配置編集に戻る。</li>
+        <li>「家具」から椅子などを床面へドラッグして配置する。配置前の実寸プレビューと干渉表示で確認できる。タップ・クリックでも配置可能。</li>
+        <li>家具をドラッグし、2Dでは選択枠のハンドルで回転・サイズ変更（採用商品の実寸は固定）。数値入力も可能。Undo/Redoで編集を戻せる。3Dの「回転」に切り替えてドラッグすると、部屋を見回せる。</li>
+        <li>右上の人型を床面へドラッグする（タップでも開始位置を指定可）。専用画面の「目線切替」でFPS・TPS・上からの視点を順に確認する。3Dではスマートフォンの前後移動・左右旋回パッドと画面スワイプ、PCのWASDと「マウス視点」（Escで解除）で操作する。上からの視点ではパッドまたは矢印キーで歩く。「家族」で成人・子どもの人数を選び、同じ部屋に呼べる。「目線切替」と、利用可能な姿勢アクションも試してから、右上の×で配置編集に戻る。</li>
         <li>「マイセット」で配置案を複製し、「商品」で候補を変更、「予算」でセット単位の予算と購入予定の既知小計を比較する。</li>
       </ol>
       <p>デモ内の操作で、合成サンプルに戻すことができます。</p>
