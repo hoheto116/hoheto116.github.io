@@ -1,6 +1,6 @@
 import Link from 'next/link';
 
-const demo = '/demos/spatial-canvas/index.html?v=catalog-0697372';
+const demo = '/demos/spatial-canvas/index.html?v=walk-f13e2f0';
 const image = '/images/spatial-canvas/';
 
 export default function SpatialCanvasPage() {
@@ -27,7 +27,7 @@ export default function SpatialCanvasPage() {
         <figure style={{maxWidth:300,marginInline:'auto'}}><img src={image+'portfolio-mobile-selection.png'} alt="家具を選択し回転・詳細・削除を操作できる2D画面" width={390} height={844} style={{width:'100%',height:'auto'}}/><figcaption>選択枠からサイズや位置を調整。</figcaption></figure>
       </div>
       <h3>2. 人の目線で暮らしを試す</h3>
-      <p>人型を部屋に置いて歩行モードへ。後ろから・上から・一人称の視点で家具の間を移動し、椅子に座る、ベッドに寝る、家族を呼ぶ、ドアを開けるなどの動作を試せます。PCはキーボードとマウス、スマートフォンは移動パッドとスワイプで操作できます。</p>
+      <p>人型を部屋に置いて歩行モードへ。後ろから・上から・一人称の視点で家具の間を移動し、椅子やソファに座る、ベッドに寝る、ロフトベッドのはしごを登る、家族を呼ぶ、離れたドアを開閉するなどの動作を試せます。PCはキーボードとマウス、スマートフォンは移動パッドとスワイプで操作できます。</p>
       <div className="screen-grid" aria-label="3D空間の人物目線">
         <figure style={{maxWidth:300,marginInline:'auto'}}><img src={image+'portfolio-mobile-tps.png'} alt="三人称視点で人物と部屋を確認するスマートフォンの3D画面" width={780} height={1688} style={{width:'100%',height:'auto'}}/><figcaption>後ろから — 人物と家具の位置関係。</figcaption></figure>
         <figure style={{maxWidth:300,marginInline:'auto'}}><img src={image+'portfolio-mobile-household.png'} alt="上からの視点で家族を呼び、同じ空間の3人と家具を確認したスマートフォン画面" width={780} height={1688} style={{width:'100%',height:'auto'}}/><figcaption>上から — 家族の動きと家具の位置関係を確認。</figcaption></figure>

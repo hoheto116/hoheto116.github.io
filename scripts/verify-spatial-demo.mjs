@@ -75,6 +75,10 @@ try{
   assert.equal(await hud.getAttribute('data-walk-perspective'),'tps');
   assert.equal(await page.locator('#walk-view-name').innerText(),'後ろから');
   assert.equal(await page.locator('#walk-perspective').innerText(),'目線切替');
+  assert.equal(await page.locator('#walk-status,.walk-readout').count(),0,'no persistent clearance readout');
+  await page.locator('#walk-settings').click();await page.locator('#walk-settings-dialog[open]').waitFor();
+  assert.equal(await page.locator('#walk-settings-dialog').evaluate(e=>e.matches(':modal')),true);
+  await page.locator('#close-walk-settings').click();await page.locator('#walk-settings-dialog').waitFor({state:'detached'});
   const canvas=page.locator('.experimental-three-walk canvas');
   const pad=page.locator('#walk-joystick');
   const yaw=async()=>Number(await hud.getAttribute('data-walk-yaw'));
@@ -88,6 +92,7 @@ try{
   for(const [mode,label] of [['top','上から'],['fps','一人称視点'],['tps','後ろから']]){
    if(width<=390)await page.locator('#walk-perspective').tap();else await page.locator('#walk-perspective').click();
    assert.equal(await hud.getAttribute('data-walk-perspective'),mode);
+   assert.equal(await page.locator('.experimental-three-walk').getAttribute('data-camera'),mode,'actual camera matches the selected mode');
    assert.equal(await page.locator('#walk-view-name').innerText(),label);
    assert.equal(await canvas.getAttribute('data-identity'),'retained','same WebGL canvas');
    assert.equal(await page.locator('.walk-screen .room-canvas').count(),0);
@@ -202,7 +207,7 @@ try{
   await floor.waitFor();
   const pos=await floor.evaluate(e=>{
    const p=e.points,a=p.getItem(0),b=p.getItem(1),d=p.getItem(3),q=e.ownerSVGElement.createSVGPoint();
-   q.x=a.x+(b.x-a.x)*1400/4600+(d.x-a.x)*900/3600;q.y=a.y+(b.y-a.y)*1400/4600+(d.y-a.y)*900/3600;
+   q.x=a.x+(b.x-a.x)*4300/4600+(d.x-a.x)*3000/3600;q.y=a.y+(b.y-a.y)*1400/4600+(d.y-a.y)*900/3600;
    const r=q.matrixTransform(e.getScreenCTM());return {x:r.x,y:r.y};
   });
   if(width<=390)await page.touchscreen.tap(pos.x,pos.y);else await page.mouse.click(pos.x,pos.y);
@@ -213,10 +218,13 @@ try{
   await page.waitForFunction(()=>{const b=document.querySelector('#walk-door');return b?.dataset.doorAngle==='90'&&!b.disabled;},undefined,{timeout:5000});
   await page.locator('#walk-perspective').click();
   assert.equal(await door.getAttribute('data-door-angle'),'90','camera change retains door angle');
+  assert.ok(Number((await coords())[0])>4000,'door is operated remotely');
   await page.screenshot({path:'verification-results/door-open-'+width+'.png'});
   await door.click();
   await page.waitForFunction(()=>{const b=document.querySelector('#walk-door');return b?.dataset.doorAngle==='0'&&!b.disabled;},undefined,{timeout:5000});
   assert.deepEqual(await state(),beforeDoor,'door action must not move person or change pose');
+  await press(1,0);await page.locator('#live-message').filter({hasText:'壁に接触'}).waitFor({timeout:3000});
+  await page.waitForFunction(()=>!document.querySelector('#live-message').textContent,undefined,{timeout:2500});
   await page.locator('#walk-exit').click();
   if(errors.length)throw Error(errors.join('\\n'));
   await page.close();
