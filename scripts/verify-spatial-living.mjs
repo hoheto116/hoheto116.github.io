@@ -14,7 +14,8 @@ try{
   await page.locator('[data-panel="plans"]').click();
   const property=page.locator('[data-promotion="plans"]');await property.waitFor();
   assert.deepEqual(await property.locator('a').evaluateAll(es=>es.map(e=>e.href)),['https://suumo.jp/','https://www.homes.co.jp/']);
-  assert.ok((await property.innerText()).includes('未提携'));
+  assert.ok((await property.innerText()).includes('外部サイト'));
+  assert.doesNotMatch(await property.innerText(),/広告|PR|未提携/);
   // Exercise the click measurement without making a request to a real external service.
   await page.evaluate(()=>document.addEventListener('click',e=>{if(e.target.closest('[data-promotion-provider]'))e.preventDefault();},true));
   await property.locator('[data-promotion-provider="suumo"]').click();
@@ -39,9 +40,8 @@ try{
   await page.locator('#close-furniture-edit').click();
   await page.locator('[data-panel="products"]').click();await page.locator('.shop-search-card').waitFor();assert.equal(await page.locator('.shop-search-links a').count(),2);
   await page.locator('[data-panel="sets"]').click();assert.equal(await page.locator('.set-summary').count(),1);assert.ok(await page.locator('.set-purchase-line').count()>=5);
-  await close();await page.locator('.quick-start summary').click();await page.locator('#promotion-diagnostics').click();
-  assert.equal(JSON.parse(await page.locator('.promotion-diagnostics').innerText()).placements.find(p=>p.placement==='plans').linkActivations[0].count,1);
-  await page.getByRole('dialog',{name:'外部リンクの動作確認'}).getByRole('button',{name:'閉じる'}).click();
+  await close();await page.locator('.quick-start summary').click();
+  assert.equal(await page.locator('#promotion-diagnostics').count(),0);
   await page.locator('.quick-start summary').click();await page.locator('#save').click();await page.waitForFunction(()=>document.querySelector('.save-indicator')?.textContent.includes('保存済み'));
   await page.reload();await page.locator('[data-fixture^="window-"]').waitFor({state:'attached',timeout:5000});await page.locator('[data-fixture^="outlet-"]').waitFor({state:'attached',timeout:5000});
   assert.equal(await page.locator('.furniture[data-slot^="television-"]').count(),1);
@@ -61,11 +61,8 @@ try{
   await page.locator('#walk-products').click();await page.locator('[data-walk-product-slot^="sofa-"]').click();await page.locator('#walk-open-product-editor').click();
   await page.locator('#tool-panel[data-active-panel="products"]').waitFor();
   assert.ok((await page.locator('#tool-panel h3').first().innerText()).includes('ソファ'));
-  await page.locator('#close-panel').click();await page.locator('.quick-start summary').click();await page.locator('#promotion-diagnostics').click();
-  const diag=JSON.parse(await page.locator('.promotion-diagnostics').innerText());
-  // Reloads intentionally reset diagnostics: no cookie or persisted history.
-  assert.equal(diag.scope,'current-page-load');assert.equal(diag.placements.find(p=>p.placement==='plans').linkActivations[0].count,0);
-  assert.ok(diag.placements.find(p=>p.placement==='walk-products').seen);
+  await page.locator('#close-panel').click();await page.locator('.quick-start summary').click();
+  assert.equal(await page.locator('#promotion-diagnostics').count(),0);
   assert.deepEqual(external,[]);assert.equal(errors.length,0,errors.join('\n'));console.log('living browser pass '+width);
   await page.close();
  }

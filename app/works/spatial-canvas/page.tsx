@@ -1,6 +1,6 @@
 import Link from 'next/link';
 
-const demo = '/demos/spatial-canvas/index.html?v=commerce-407d969';
+const demo = '/demos/spatial-canvas/index.html?v=portfolio-66943e6';
 const image = '/images/spatial-canvas/';
 
 export default function SpatialCanvasPage() {
@@ -33,7 +33,7 @@ export default function SpatialCanvasPage() {
         <figure style={{maxWidth:300,marginInline:'auto'}}><img src={image+'portfolio-mobile-household.png'} alt="上からの視点で家族を呼び、同じ空間の3人と家具を確認したスマートフォン画面" width={780} height={1688} style={{width:'100%',height:'auto'}}/><figcaption>上から — 家族の動きと家具の位置関係を確認。</figcaption></figure>
       </div>
       <h3>3. 商品候補と購入費用を比較する</h3>
-      <p>検討中の家具に合わせてショップ検索を開き、気になった商品を候補に登録します。マイセットで購入予定・所有済みの家具と予算をまとめて管理し、配置案ごとに比較できます。物件・家具の検討場面に合わせた外部リンクは、広告・アフィリエイト連携を想定した通常の検索リンクです。</p>
+      <p>検討中の家具に合わせてショップ検索を開き、気になった商品を候補に登録します。マイセットで購入予定・所有済みの家具と予算をまとめて管理し、配置案ごとに比較できます。物件・家具の検討場面に合わせて、外部サイトで商品や物件を探せます。</p>
       <a className="button" href={demo}>自分で操作してみる →</a>
     </section>
     <section>
@@ -45,7 +45,7 @@ export default function SpatialCanvasPage() {
       <p>配置案と商品候補の版を保持し、元案を保ったまま比較・分岐できる設計です。ブラウザー内のIndexedDBに明示保存し、編集操作はUndo/Redoに対応しています。</p>
       <div className="architecture"><div className="architecture-row"><span>SVG / 2D編集</span><span>Three.js / 3D・目線</span></div><p>↓ 共通データモデル ↓</p><div>空間判定・商品比較・版管理</div><p>↓ 明示保存 ↓</p><div>IndexedDB（ブラウザー内）</div></div>
       <h3>外部サービス連携の基盤</h3>
-      <p>物件・家具の探索導線と提供先を共通モジュールで管理。未提携の通常リンクとして表示し、間取りや家族情報は外部に送信しません。広告枠の表示とリンク操作は一時的な診断用カウンターで確認できます。</p>
+      <p>物件・家具の探索導線と提供先を共通モジュールで管理。外部サイトへの検索リンクは利用者の操作時に開き、間取りや家族情報は外部に送信しません。</p>
       <h3>設計・開発</h3>
       <p>プロダクト企画、空間モデル・操作体験の設計、要件と受入条件の策定を行い、AIを用いて実装と検証を支援しています。自動テストで幾何判定、編集操作、保存復元、PC・スマートフォンの画面を確認しています。</p>
     </section>
@@ -57,7 +57,7 @@ export default function SpatialCanvasPage() {
         <li><strong>住まい全体への拡張：</strong>複数の部屋と部屋間移動、端末間同期。</li>
         <li><strong>AI・生活設計との連携：</strong>画像からの配置案提案、Life Canvasと連携した購入予算の計画。</li>
       </ul>
-      <p>公開デモは合成サンプル・端末内保存型です。不動産サイト・ショップ検索は外部サイトへの通常リンクです。自動商品取得・購入・広告配信・クラウド同期は対象外です。家具形状、人体、ドアの開閉角度は近似であり、実物の適合や施工可否を保証するものではありません。実際の住所や個人情報は入力しないでください。 <a href="/demos/spatial-canvas/about.html">データと外部リンクについて</a></p>
+      <p>公開デモは合成サンプル・端末内保存型です。不動産サイト・ショップ検索は外部サイトへの通常リンクです。自動商品取得・購入・クラウド同期は対象外です。家具形状、人体、ドアの開閉角度は近似であり、実物の適合や施工可否を保証するものではありません。実際の住所や個人情報は入力しないでください。 <a href="/demos/spatial-canvas/about.html">データと外部リンクについて</a></p>
       <a className="button" href={demo}>操作デモを開く →</a>
     </section>
     <Link href="/#works">← 制作実績へ</Link>

@@ -1,3 +1,4 @@
+import {deployment} from './config/deployment.js';
 import {furnitureCatalog, furnitureCategories, furnitureInCategory, furnitureVariants, furnitureLabel, variantForSlot, cornerSections, uniqueSwatches, tvStandFits, attachTelevision, syncTelevisionSupports} from './domain/furniture-catalog.js';
 import {promotionLinks,safeExternalUrl,createPromotionDiagnostics} from './domain/promotion.js';
 import {wanderTick} from './domain/person-behavior.js';
@@ -600,8 +601,9 @@ function purchaseFurnitureRows(layout,selected) {
 }
 // A contextual referral is visually separate from editing. All links are ordinary,
  // user-initiated outbound navigation until a separately approved campaign is configured.
-const promotionDiagnostics=createPromotionDiagnostics();
-const promoObserver=typeof IntersectionObserver==='function'?new IntersectionObserver(entries=>{
+const diagnosticsEnabled=deployment.localDiagnostics&&new URLSearchParams(location.search).get('diagnostics')==='1';
+const promotionDiagnostics=diagnosticsEnabled?createPromotionDiagnostics():null;
+const promoObserver=diagnosticsEnabled&&typeof IntersectionObserver==='function'?new IntersectionObserver(entries=>{
  for(const entry of entries)if(entry.isIntersecting&&entry.intersectionRatio>=.5&&document.visibilityState==='visible'){
   promotionDiagnostics.seen(entry.target.dataset.promotion);promoObserver.unobserve(entry.target);
  }
@@ -615,14 +617,16 @@ function countPromotionClick(e){
  const link=e.target.closest?.('a[data-promotion-provider]'),card=link?.closest('[data-promotion]');
  if(card&&(e.type==='click'||e.button===1))promotionDiagnostics.click(card.dataset.promotion,link.dataset.promotionProvider);
 }
-root.addEventListener('click',countPromotionClick);
-root.addEventListener('auxclick',countPromotionClick);
+if(diagnosticsEnabled){
+ root.addEventListener('click',countPromotionClick);
+ root.addEventListener('auxclick',countPromotionClick);
+}
 function referralMarkup(placement,slot=null){
  const links=promotionLinks(placement,slot);
  if(!links.length)return '';
  const property=placement==='plans'||placement==='new-plan';
  const title=property?'住まいを探す':prettyType(slot.type)+'を探す';
- return `<section class="shop-search-card ${property?'property-search-card':''}" data-promotion="${placement}" aria-label="${property?'不動産サイト':'ショップ検索'}"><div><small>外部サービス · 広告枠プレビュー（未提携）</small><strong>${escapeHtml(title)}</strong></div><div class="shop-search-links">${links.map(link=>`<a data-promotion-provider="${link.id}" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" href="${escapeHtml(link.url)}">${escapeHtml(link.label)}で探す ↗</a>`).join('')}</div><small>${property?'気になる物件の間取り・寸法を確認して、配置案を作れます。':'家具の種類・おおよその幅で検索します。価格や適合は各サイトで確認してください。'}</small></section>`;
+ return `<section class="shop-search-card ${property?'property-search-card':''}" data-promotion="${placement}" aria-label="${property?'不動産サイト':'ショップ検索'}"><div><small>外部サイト</small><strong>${escapeHtml(title)}</strong></div><div class="shop-search-links">${links.map(link=>`<a data-promotion-provider="${link.id}" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" href="${escapeHtml(link.url)}">${escapeHtml(link.label)}で探す ↗</a>`).join('')}</div><small>${property?'気になる物件の間取り・寸法を確認して、配置案を作れます。':'家具の種類・おおよその幅で検索します。価格や適合は各サイトで確認してください。'}</small></section>`;
 }
 function shopSearchMarkup(slot){return slot?referralMarkup('products',effectiveLayout()?.slots.find(v=>v.id===slot.id)||slot):'';}
 function openWalkProducts(){
@@ -1407,7 +1411,7 @@ function render() {
     <div class="top-actions"><span class="save-indicator ${dirty()?'dirty':''}"><i></i>${dirty()?'未保存の変更':'保存済み'}</span><button class="icon-button" id="undo" aria-label="元に戻す" title="元に戻す (Ctrl+Z)" ${history.length?'':'disabled'}>${toolIcon('undo')}<span>戻る</span></button><button class="icon-button" id="redo" aria-label="やり直す" title="やり直す (Ctrl+Shift+Z)" ${future.length?'':'disabled'}>${toolIcon('redo')}<span>やり直し</span></button><button class="button button-save" id="save"><span>↓</span> ${databaseAvailable?'保存':'草稿を退避'}</button></div></header>
     <nav class="studio-toolbar" aria-label="編集ツール">${toolTabs.map(([key,label,icon])=>`<button data-panel="${key}" aria-expanded="${activePanel===key}" class="${activePanel===key?'active':''}">${toolIcon(icon)}<span>${label}</span></button>`).join('')}<div class="toolbar-spacer"></div><button class="panel-hide" id="hide-tools" aria-label="ツールパネルを閉じる" ${activePanel?'':'disabled'}>${toolIcon('close')}<span>閉じる</span></button></nav>
     <main class="workspace unified-workspace ${activePanel?'has-panel':''} ${view==='walk'?'is-fps':''}"><section class="editor unified-editor">
-    <details class="quick-start"><summary>使い方・保存について</summary><div><p>最初はサンプルの間取りで試せます。自分の部屋は「間取り・案」から追加できます。</p><p>家具をドラッグして床面に配置します。クリックでも配置できます。2Dで家具を選択し、白いハンドルで寸法、上の丸いハンドルで向きを変更できます。採用商品の寸法は固定です。3D・目線で配置を確認できます。</p><p>「保存」でこのブラウザーに保存します。別端末との同期やバックアップはありません。寸法・動線の判定は実物の適合を保証しません。</p><p>外部リンクは通常の検索リンクです。現在は広告・アフィリエイト提携をしていません。サンプル商品・価格は架空です。物件情報、価格、購入はリンク先で確認してください。間取り・人物・保存内容を広告事業者に自動送信せず、家具リンクを押したときだけ家具の種類と概算幅を検索に使います。クリック等の動作確認はこのページ内だけで集計し、送信・保存しません。 <a href="./about.html" target="_blank" rel="noopener noreferrer">データと外部リンクについて ↗</a></p>${new URLSearchParams(location.search).get('diagnostics')==='1'?'<button class="button button-light" id="promotion-diagnostics">外部リンクの動作確認</button>':''}</div></details>
+    <details class="quick-start"><summary>使い方・保存について</summary><div><p>最初はサンプルの間取りで試せます。自分の部屋は「間取り・案」から追加できます。</p><p>家具をドラッグして床面に配置します。クリックでも配置できます。2Dで家具を選択し、白いハンドルで寸法、上の丸いハンドルで向きを変更できます。採用商品の寸法は固定です。3D・目線で配置を確認できます。</p><p>「保存」でこのブラウザーに保存します。別端末との同期やバックアップはありません。寸法・動線の判定は実物の適合を保証しません。</p><p>サンプル商品・価格は架空です。物件・商品は外部サイトで確認してください。家具検索には家具の種類と概算幅だけを使用します。間取り・人物・保存内容は外部へ送信しません。 <a href="./about.html" target="_blank" rel="noopener noreferrer">データと外部リンクについて ↗</a></p>${diagnosticsEnabled?'<button class="button button-light" id="promotion-diagnostics">外部リンクの動作確認</button>':''}</div></details>
     <div class="editor-toolbar"><div class="toolbar-right"><label class="select-wrap"><span class="sr-only">間取りを切り替え</span><select id="plan-select">${opts.plans}</select><span>⌄</span></label><label class="select-wrap layout-select"><span class="sr-only">配置案を切り替え</span><select id="layout-select">${opts.layouts}</select><span>⌄</span></label><div class="view-toggle"><button class="${view==='2d'?'active':''}" data-view="2d" aria-pressed="${view==='2d'}">2D</button><button class="${view==='3d'?'active':''}" data-view="3d" aria-pressed="${view==='3d'}">3D</button><button class="${view==='walk'?'active':''}" data-view="walk" aria-pressed="${view==='walk'}">目線</button></div></div>
     <div class="editor-right-actions"><span class="editor-size">${fmt(dim.widthMm)} × ${fmt(dim.depthMm)} mm · 天井 ${plan.body.ceilingMm==null?'未入力':fmt(plan.body.ceilingMm)+' mm'}</span><button id="person-drop" class="person-drop" title="人型を床面へドラッグ。タップで位置を指定" aria-label="人型を配置（ドラッグまたはタップ）">${walkerIcon()}<span>人を置く</span></button></div></div>
     <div class="canvas-wrap"><div class="canvas-card"><div class="canvas-topline"><div class="canvas-tools"><button class="canvas-tool mode-tool ${canvasMode==='select'?'active':''}" id="select-mode" aria-label="選択・移動" aria-pressed="${canvasMode==='select'}">${toolIcon('select')}</button><button class="canvas-tool mode-tool ${canvasMode==='pan'?'active':''}" id="pan-mode" aria-label="表示を移動" aria-pressed="${canvasMode==='pan'}">${toolIcon('hand')}</button>${view==='3d'?`<button class="canvas-tool mode-tool ${canvasMode==='orbit'?'active':''}" id="orbit-mode" title="部屋を回転" aria-label="部屋を回転" aria-pressed="${canvasMode==='orbit'}">${toolIcon('orbit')}</button>`:''}<span class="tool-separator"></span><button class="canvas-tool" aria-label="ズームアウト" id="zoom-out">−</button><span class="zoom-label" aria-label="ズーム率">${Math.round(canvasZoom*100)}%</span><button class="canvas-tool" aria-label="ズームイン" id="zoom-in">＋</button></div><div class="canvas-actions"><button class="canvas-tool focus-toggle" id="focus-view" aria-label="${focusView?'通常表示へ戻る':'キャンバス最大化'}">${toolIcon('fit')}<span>${focusView?'戻る':'拡大'}</span></button><button class="canvas-tool fit-button" id="fit-view" aria-label="全体を表示">${toolIcon('fit')}<span>全体</span></button><button class="canvas-tool simplified-toggle ${simplifiedMode?'active':''}" id="simplified-toggle" aria-pressed="${simplifiedMode}" aria-label="軽量表示">◌ <span>軽量表示</span></button></div></div>
