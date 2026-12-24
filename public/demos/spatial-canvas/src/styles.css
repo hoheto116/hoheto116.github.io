@@ -655,3 +655,28 @@ body.walk-mode-active>.demo-banner{display:none}
 .door-leaf-line{stroke:#987d5f;stroke-width:5;stroke-linecap:round}
 .walk-immersive #walk-door{font-size:12px;white-space:nowrap}
 .walk-screen:not(.walk-immersive) .walk-close{font-size:11px;display:flex;align-items:center;justify-content:center;gap:2px;width:auto;padding:4px 6px;white-space:nowrap}
+
+/* The furniture palette stays compact: category switching avoids scrolling a long drag surface. */
+.catalog-categories{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin-bottom:9px}
+.catalog-categories button{background:#f4f5ef;color:#5a6b60;border:1px solid #e2e7de;border-radius:7px;padding:8px 5px;font-weight:600;font-size:12px;min-height:37px;white-space:nowrap;cursor:pointer;touch-action:manipulation}
+.catalog-categories button.active{background:#dce8df;border-color:#a2b7a6;color:#294c3b}
+.catalog-item .furniture-icon{background:color-mix(in srgb,var(--furniture-color,#ad9679) 23%,#fffefa);color:#4a5c52;width:32px;height:32px}
+.furniture-icon svg{width:22px;height:22px;display:block}
+.catalog-item>span:nth-child(2){white-space:normal;text-align:center;overflow-wrap:anywhere;line-height:1.18}
+.catalog-assumption{color:#75817a;font-size:11px;margin:7px 0 0}
+@media(max-width:720px){
+ .catalog-categories{grid-template-columns:repeat(4,minmax(0,1fr));gap:3px;margin-bottom:6px}
+ .catalog-categories button{font-size:10px;min-height:34px;padding:4px 2px}
+ .panel-furniture .catalog-item{min-height:65px;justify-content:center}
+ .panel-furniture .catalog-item .furniture-icon{width:27px;height:27px}
+ .panel-furniture .catalog-item .furniture-icon svg{width:21px;height:21px}
+ .panel-furniture .catalog-item>span:nth-child(2){font-size:10px;line-height:1.15}
+ .catalog-assumption{font-size:10px;margin:4px 0 0}
+}
+.product-search{display:flex;flex-direction:column;gap:6px;margin:16px 0 10px}
+.product-search label{font-size:13px;font-weight:600;color:#40564a}
+.product-search>div{display:flex;gap:4px}
+.product-search input{flex:1;min-width:0;border:1px solid #dce3d8;border-radius:7px;padding:9px;background:#fffefa;font-size:14px;color:#354a40}
+.product-search small{font-size:11px;color:#75817a}
+.commerce-products .product-search{margin-top:0}
+.commerce-products .product-list{margin-bottom:18px}
