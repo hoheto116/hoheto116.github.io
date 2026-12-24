@@ -9,6 +9,13 @@ export const WALK_BODY_PRESETS=Object.freeze([
  {id:'small',label:'小',widthMm:420,heightMm:1500,eyeMm:1370}
 ]);
 export const bodyPreset=id=>bodyConfig(WALK_BODY_PRESETS.find(v=>v.id===id)||WALK_BODY_PRESETS[1]);
+// Body controls use cm. Width is the collision model's horizontal diameter,
+ // not a measured waist circumference. Eye height follows height automatically.
+export function bodyFromSliders(heightCm,widthCm){
+ const h=Math.max(120,Math.min(210,Math.round(Number(heightCm)||168)))*10,w=Math.max(25,Math.min(90,Math.round(Number(widthCm)||48)))*10;
+ const preset=WALK_BODY_PRESETS.find(p=>p.heightMm===h);
+ return bodyConfig({heightMm:h,widthMm:w,eyeMm:preset?.eyeMm??Math.round(h*.92/10)*10});
+}
 export const DEFAULT_BODY = Object.freeze({ widthMm: 500, heightMm: 1700, eyeMm: 1550 });
 export const DEFAULT_ORBIT = Object.freeze({ yaw: Math.PI / 4, pitch: Math.PI / 6 });
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));

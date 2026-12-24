@@ -4,6 +4,7 @@
 import { occupiedComponents, signedArea } from '../domain/geometry.js';
 
 const V=(x,y,z)=>({x,y,z});
+const attr=v=>String(v??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 export function cameraCoordinates(point, camera) {
   const x=point.x-camera.xMm,z=point.z-camera.zMm,y=point.y-camera.eyeMm;
@@ -64,29 +65,29 @@ export function roomWallFaces(plan,ceiling){
   }
   return faces;
 }
-export function perspectiveMarkup(plan,layout,person,colorFor,focal=455,actor=null,otherActors=[]){
+export function perspectiveMarkup(plan,layout,person,colorFor,focal=455,actor=null,otherActors=[],selectedId=null){
   const ceiling=plan.ceilingMm||2300,faces=[];
   const vs=plan.vertices, orientation=Math.sign(signedArea(vs)),convex=vs.every((v,i)=>cross(v,vs[(i+1)%vs.length],vs[(i+2)%vs.length])*orientation>=-0.0001);
-  const add=(points,fill,kind='wall')=>{const clip=clipNear(points.map(v=>cameraCoordinates(v,person)));if(clip.length<3)return;const ps=clip.map(p=>projectPerspective(p,focal));faces.push({depth:clip.reduce((n,p)=>n+p.z,0)/clip.length,fill,kind,points:ps.map(p=>p.x.toFixed(1)+','+p.y.toFixed(1)).join(' ')});};
+  const add=(points,fill,kind='wall',slotId=null)=>{const clip=clipNear(points.map(v=>cameraCoordinates(v,person)));if(clip.length<3)return;const ps=clip.map(p=>projectPerspective(p,focal));faces.push({depth:clip.reduce((n,p)=>n+p.z,0)/clip.length,fill,kind,slotId,points:ps.map(p=>p.x.toFixed(1)+','+p.y.toFixed(1)).join(' ')});};
   const triangles=triangulateRoom(plan.vertices);
   for(const t of triangles){add(t.map(v=>V(v.xMm,0,v.zMm)),'#d7dace','floor');add(t.map(v=>V(v.xMm,ceiling,v.zMm)),'#e9e8df','ceiling');}
   for(const face of roomWallFaces(plan,ceiling)){
     const a=face[0],b=face[1],angle=Math.atan2(b.z-a.z,b.x-a.x);
     add(face,Math.abs(Math.cos(angle))>.65?'#e4dfd2':'#d6d9cd','wall');
   }
-  const drawBox=(component,color,kind='furniture')=>{
+  const drawBox=(component,color,kind='furniture',slotId=null)=>{
     const {bottom,top}=componentBox(component);
     // Each box face is shown only from its outward side. This avoids a far face
     // being painted over the nearer face when polygons cross the near plane.
-    if(person.eyeMm>top[0].y)add(top,shade(color,1.14),kind);
-    if(person.eyeMm<bottom[0].y)add(bottom,shade(color,.7),kind);
+    if(person.eyeMm>top[0].y)add(top,shade(color,1.14),kind,slotId);
+    if(person.eyeMm<bottom[0].y)add(bottom,shade(color,.7),kind,slotId);
     for(let i=0;i<4;i++){
       const next=(i+1)%4,a=bottom[i],b=bottom[next];
       const outward=(b.z-a.z)*(person.xMm-a.x)-(b.x-a.x)*(person.zMm-a.z);
-      if(outward>0)add([a,b,top[next],top[i]],shade(color,i%2===0?.86:.72),kind);
+      if(outward>0)add([a,b,top[next],top[i]],shade(color,i%2===0?.86:.72),kind,slotId);
     }
   }
-  for(const slot of layout.slots||[])for(const component of occupiedComponents(slot))drawBox(component,colorFor(slot.type,slot.appearance));
+  for(const slot of layout.slots||[])for(const component of occupiedComponents(slot))drawBox(component,colorFor(slot.type,slot.appearance),'furniture',slot.id);
   for(const currentActor of [...(actor?[actor]:[]),...otherActors]){
     const {body,avatar,pose}=currentActor,h=body.heightMm,w=body.widthMm,yaw=avatar.yaw,base=pose?.supportY||0;
     const addPart=(x,z,y,width,depth,height,color)=>{
@@ -115,6 +116,6 @@ export function perspectiveMarkup(plan,layout,person,colorFor,focal=455,actor=nu
   // and furniture; this remains an approximate painter, not a depth buffer.
   const layer=f=>f.kind==='floor'||f.kind==='ceiling'?0:convex&&f.kind==='wall'?1:2;
   const order=faces.sort((a,b)=>layer(a)-layer(b)||b.depth-a.depth);
-  const art=order.map(f=>`<polygon class="walk-face walk-${f.kind}" points="${f.points}" fill="${f.fill}" stroke="${f.kind==='furniture'?'#ffffff66':f.kind==='wall'?'#bfc3b8':f.fill}" stroke-width="0.7"/>`).join('');
-  return `<svg class="room-canvas walkthrough-svg" viewBox="0 0 850 580" preserveAspectRatio="xMidYMid slice" data-camera="${actor?'tps':'fps'}" role="img" aria-label="${actor?'三人称':'人物目線'}の簡易3Dウォークスルー"><rect width="850" height="580" fill="#b7c0bd"/>${art}${actor?'':'<g stroke="#fff" opacity=".8"><path d="M417 290h16 M425 282v16"/></g>'}</svg>`;
+  const art=order.map(f=>`<polygon class="walk-face walk-${f.kind}${f.slotId&&f.slotId===selectedId?' walk-selected-face':''}" ${f.slotId?'data-slot="'+attr(f.slotId)+'"':''} points="${f.points}" fill="${f.fill}" stroke="${f.kind==='furniture'?'#ffffff66':f.kind==='wall'?'#bfc3b8':f.fill}" stroke-width="0.7"/>`).join('');
+  return `<svg class="room-canvas walkthrough-svg" viewBox="0 0 850 580" preserveAspectRatio="xMidYMid slice" data-camera="${actor?'tps':'fps'}" role="img" aria-label="${actor?'三人称':'人物目線'}の簡易3Dウォークスルー"><rect width="850" height="580" fill="#b7c0bd"/>${art}${actor?'':'<g stroke="#fff" opacity=".8" pointer-events="none"><path d="M417 290h16 M425 282v16"/></g>'}</svg>`;
 }
