@@ -1,7 +1,14 @@
+import {cornerSections,sofaSleepSurface} from './furniture-catalog.js';
 // All persistent geometry uses integer mm. Camera and exploratory avatar state are transient.
 import {doorFrames,doorLeaf} from './door-swing.js';
 import { occupiedComponents, pointInPolygon, floorCovering, openFurniture, seatHeight } from './geometry.js';
 
+export const WALK_BODY_PRESETS=Object.freeze([
+ {id:'large',label:'大',widthMm:540,heightMm:1850,eyeMm:1710},
+ {id:'medium',label:'中',widthMm:480,heightMm:1680,eyeMm:1540},
+ {id:'small',label:'小',widthMm:420,heightMm:1500,eyeMm:1370}
+]);
+export const bodyPreset=id=>bodyConfig(WALK_BODY_PRESETS.find(v=>v.id===id)||WALK_BODY_PRESETS[1]);
 export const DEFAULT_BODY = Object.freeze({ widthMm: 500, heightMm: 1700, eyeMm: 1550 });
 export const DEFAULT_ORBIT = Object.freeze({ yaw: Math.PI / 4, pitch: Math.PI / 6 });
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
@@ -135,7 +142,7 @@ const distance=(a,b)=>Math.hypot(a.xMm-b.xMm,a.zMm-b.zMm);
 const offset=(slot,x,z)=>{const a=(slot.pose.yawMilliDeg||0)*Math.PI/180000;return {xMm:Math.round(slot.pose.xMm+x*Math.cos(a)+z*Math.sin(a)),zMm:Math.round(slot.pose.zMm-x*Math.sin(a)+z*Math.cos(a))};};
 // Pose is a transient preview, not a physical climbing or transfer model.
 // Furniture action needs a reachable standing approach and sufficient support.
-export function poseOption(world,layout,body,avatar){
+export function poseOption(world,layout,body,avatar,requested=null){
   if(!clearance(world,body,avatar).ok)return null;
   const options=[];
   for(const slot of layout.slots||[]){
@@ -144,23 +151,28 @@ export function poseOption(world,layout,body,avatar){
     const chair=['chair','sofa','armchair'].includes(slot.type),soft=slot.type!=='chair'&&chair,loft=slot.type==='loftBed',a=(slot.pose.yawMilliDeg||0)*Math.PI/180000;
     if(chair&&((!soft&&!openFurniture(slot))||d.widthMm*(soft?.74:1)<body.widthMm*.9||d.depthMm*(soft?.76:1)<body.widthMm*.65||d.heightMm>1200))continue;
     if(!chair&&(Math.max(d.widthMm,d.depthMm)<body.heightMm||Math.min(d.widthMm,d.depthMm)<body.widthMm||(!loft&&d.heightMm>900)))continue;
+    if(requested==='sofa-bed'&&slot.type!=='sofa')continue;
+    const sofaBed=requested==='sofa-bed',surface=sofaBed?sofaSleepSurface(slot):null;
+    if(sofaBed&&(!surface||surface.widthMm<body.heightMm||surface.depthMm<body.widthMm))continue;
+    const main=cornerSections(slot)[0],ret=cornerSections(slot)[1];
+    const seatX=main?(ret.x<0?ret.widthMm/2:-ret.widthMm/2):0,seatZ=main?main.z+main.depthMm*.07:d.depthMm*.07;
     const pad=body.widthMm/2+30;
     // Soft seating is approached from the open front; the loft ladder is on local -X.
-    const approaches=loft?[[-d.widthMm/2-pad,0]]:soft?[[0,d.depthMm/2+pad]]:chair?[[0,d.depthMm/2+pad],[d.widthMm/2+pad,0],[-d.widthMm/2-pad,0]]:[[d.widthMm/2+pad,0],[-d.widthMm/2-pad,0],[0,d.depthMm/2+pad],[0,-d.depthMm/2-pad]];
+    const approaches=loft?[[-d.widthMm/2-pad,0]]:soft?[[seatX,main?main.z+main.depthMm/2+pad:d.depthMm/2+pad]]:chair?[[0,d.depthMm/2+pad],[d.widthMm/2+pad,0],[-d.widthMm/2-pad,0]]:[[d.widthMm/2+pad,0],[-d.widthMm/2-pad,0],[0,d.depthMm/2+pad],[0,-d.depthMm/2-pad]];
     const deck=loft?occupiedComponents(slot).find(c=>c.id===slot.id+':deck'):null;
     if(loft&&(!deck||d.widthMm<d.depthMm))continue; // ladder is at the short end of the standard model
     for(const [x,z] of approaches){
       const approach=offset(slot,x,z),dist=distance(avatar,approach);
       if(dist>650||!clearance(world,body,approach).ok)continue;
       if(walkStep(world,body,avatar,approach.xMm-avatar.xMm,approach.zMm-avatar.zMm).blocked)continue;
-      const supportY=chair?(soft?Math.round(d.heightMm*.56):seatHeight(slot)):loft?deck.yMm+deck.dimensions.heightMm:d.heightMm;
-      const eyeMm=supportY+(chair?Math.round(body.eyeMm*.60):150),heightMm=chair?eyeMm+100:supportY+250;
+      const supportY=sofaBed?surface.supportY:chair?(soft?Math.round(d.heightMm*.56):seatHeight(slot)):loft?deck.yMm+deck.dimensions.heightMm:d.heightMm;
+      const eyeMm=supportY+(chair&&!sofaBed?Math.round(body.eyeMm*.60):150),heightMm=chair&&!sofaBed?eyeMm+100:supportY+250;
       if(Number.isFinite(world.ceilingMm)&&heightMm>world.ceilingMm)continue;
       const other={...world,obstacles:world.obstacles.filter(b=>b.id!==slot.id)};
-      const yaw=chair?a:(d.depthMm>=d.widthMm?a:a+Math.PI/2),center=offset(slot,0,soft?d.depthMm*.07:0);
-      const extent=chair?0:Math.max(0,(body.heightMm-body.widthMm)/2);
-      const probe=loft?{widthMm:body.widthMm,baseMm:supportY,heightMm:250}:{widthMm:body.widthMm,heightMm};
-      if(!clearance(other,probe,center).ok||(!chair&&[-1,1].some(sign=>walkStep(other,probe,center,Math.sin(yaw)*extent*sign,Math.cos(yaw)*extent*sign).blocked)))continue;
+      const yaw=sofaBed?a+Math.PI/2:chair?a:(d.depthMm>=d.widthMm?a:a+Math.PI/2),center=sofaBed?{xMm:Math.round(surface.xMm),zMm:Math.round(surface.zMm)}:offset(slot,soft?seatX:0,soft?seatZ:0);
+      const extent=chair&&!sofaBed?0:Math.max(0,(body.heightMm-body.widthMm)/2);
+      const probe=loft||sofaBed?{widthMm:body.widthMm,baseMm:supportY,heightMm:250}:{widthMm:body.widthMm,heightMm};
+      if(!clearance(other,probe,center).ok||((!chair||sofaBed)&&[-1,1].some(sign=>walkStep(other,probe,center,Math.sin(yaw)*extent*sign,Math.cos(yaw)*extent*sign).blocked)))continue;
       // Check the approach and the elevated transfer independently of furniture below the deck.
       if(loft){
         const ladderTop=offset(slot,-d.widthMm/2+Math.min(70,Math.round(Math.min(d.widthMm,d.depthMm)*.08)),0);
@@ -168,10 +180,11 @@ export function poseOption(world,layout,body,avatar){
           walkStep(other,probe,ladderTop,center.xMm-ladderTop.xMm,center.zMm-ladderTop.zMm).blocked||
           walkStep(other,probe,approach,ladderTop.xMm-approach.xMm,ladderTop.zMm-approach.zMm).blocked)continue;
       }
-      options.push({kind:chair?'sit':'bed',label:loft?'はしごを登る':chair?'座る':'ベッドで寝る',slotId:slot.id,center,approach,eyeMm,supportY,yaw,pitch:chair?-.12:.90,dist,...(loft?{loft:true,ladderYaw:a+Math.PI/2}: {})});
+      options.push({kind:chair&&!sofaBed?'sit':'bed',label:sofaBed?'ソファで寝る':loft?'はしごを登る':chair?'座る':'ベッドで寝る',slotId:slot.id,center,approach,eyeMm,supportY,yaw,pitch:chair&&!sofaBed?-.12:.90,dist,...(sofaBed?{sofa:true}:{}),...(loft?{loft:true,ladderYaw:a+Math.PI/2}: {})});
     }
   }
   if(options.length)return options.sort((a,b)=>a.dist-b.dist)[0];
+  if(requested)return null;
   const short={widthMm:body.widthMm,heightMm:300},extent=Math.max(0,(body.heightMm-body.widthMm)/2);
   if(clearance(world,short,avatar).ok&&[-1,1].every(sign=>!walkStep(world,short,avatar,Math.sin(avatar.yaw)*extent*sign,Math.cos(avatar.yaw)*extent*sign).blocked))
     return {kind:'floor',label:'床に寝転ぶ',center:{xMm:avatar.xMm,zMm:avatar.zMm},approach:{xMm:avatar.xMm,zMm:avatar.zMm},eyeMm:150,supportY:0,yaw:avatar.yaw,pitch:1.12};

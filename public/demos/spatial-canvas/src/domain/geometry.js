@@ -1,3 +1,4 @@
+import {cornerSections} from './furniture-catalog.js';
 export const EPSILON_MM = 0.001;
 
 const cross = (a, b, c) => (b.xMm - a.xMm) * (c.zMm - a.zMm) - (b.zMm - a.zMm) * (c.xMm - a.xMm);
@@ -102,7 +103,7 @@ export function floorCovering(slot) {
 // geometry of an apron, pedestal, armrests or legs.
 export function openFurniture(slot) {
   const d=slot.dimensions;
-  if(!measured(d)||slot.dimensionSource==='product'||Math.abs(slot.pose.yMm)>EPSILON_MM)return false;
+  if(cornerSections(slot).length||!measured(d)||slot.dimensionSource==='product'||Math.abs(slot.pose.yMm)>EPSILON_MM)return false;
   return slot.type==='desk'&&d.widthMm>=600&&d.depthMm>=400&&d.heightMm>=500&&d.heightMm<=1100
     ||slot.type==='chair'&&d.widthMm>=350&&d.depthMm>=350&&d.heightMm>=600&&d.heightMm<=1200;
 }
@@ -119,6 +120,11 @@ function furnitureParts(slot){
 }
 export function occupiedComponents(slot) {
   const d = slot.dimensions || {};
+  const sections=cornerSections(slot);
+  if(sections.length){
+    const a=(slot.pose.yawMilliDeg||0)*Math.PI/180000,c=Math.cos(a),s=Math.sin(a);
+    return sections.map(({id,x,z,...dimensions})=>({id:slot.id+':'+id,slot:{...slot,pose:{...slot.pose,xMm:slot.pose.xMm+x*c+z*s,zMm:slot.pose.zMm-x*s+z*c}},yMm:slot.pose.yMm,dimensions}));
+  }
   if(openFurniture(slot))return furnitureParts(slot);
   if (slot.type !== 'loftBed' || ![d.widthMm, d.depthMm, d.heightMm].every((n) => Number.isFinite(n) && n > 0)) {
     return [{ id: slot.id, slot, yMm: slot.pose.yMm, dimensions: d }];
@@ -208,7 +214,7 @@ export function validateLayout(plan, layout) {
       continue;
     }
     const deskChair=pair==='chair,desk'&&openFurniture(a)&&openFurniture(b);
-    const parts=slot=>deskChair||slot.type==='loftBed'?occupiedComponents(slot):[{slot,yMm:slot.pose.yMm,dimensions:slot.dimensions}];
+    const parts=slot=>deskChair||slot.type==='loftBed'||cornerSections(slot).length?occupiedComponents(slot):[{slot,yMm:slot.pose.yMm,dimensions:slot.dimensions}];
     const aParts = parts(a), bParts = parts(b);
     const collision = aParts.some((ac) => bParts.some((bc) => {
       const verticalOverlap = ac.yMm < bc.yMm + bc.dimensions.heightMm - EPSILON_MM && bc.yMm < ac.yMm + ac.dimensions.heightMm - EPSILON_MM;

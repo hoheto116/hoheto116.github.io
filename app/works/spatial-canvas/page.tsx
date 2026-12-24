@@ -1,6 +1,6 @@
 import Link from 'next/link';
 
-const demo = '/demos/spatial-canvas/index.html?v=walk-f13e2f0';
+const demo = '/demos/spatial-canvas/index.html?v=variants-301af1c';
 const image = '/images/spatial-canvas/';
 
 export default function SpatialCanvasPage() {
@@ -21,13 +21,13 @@ export default function SpatialCanvasPage() {
       <p>暮らしの空間づくりでは、家具の寸法、レイアウト、商品、購入予算を別々に検討する必要があります。Spatial Canvasは、それらをひとつの空間モデルで管理し、購入前に「この部屋でどう暮らせるか」を試せる体験を目指します。</p>
       <h2>想定の使い方</h2>
       <h3>1. 部屋に家具を配置する</h3>
-      <p>間取りを選び、家具ライブラリからドラッグ＆ドロップで配置。幅・奥行き・高さ・色・向きを調整し、干渉を確認できます。スマートフォンではカテゴリ別パレットからタップでも追加できます。</p>
+      <p>間取りを選び、家具ライブラリからドラッグ＆ドロップで配置。ソファやベッドなどは配置後にタイプを選び、幅・奥行き・高さ・色・向きを調整し、干渉を確認できます。スマートフォンではカテゴリ別パレットからタップでも追加できます。</p>
       <div className="screen-grid" aria-label="スマートフォンで家具を配置">
         <figure style={{maxWidth:300,marginInline:'auto'}}><img src={image+'portfolio-mobile-catalog.png'} alt="スマートフォンで家電と照明の家具パレットを開いた実画面" width={390} height={844} style={{width:'100%',height:'auto'}}/><figcaption>カテゴリから家具を選ぶ。</figcaption></figure>
         <figure style={{maxWidth:300,marginInline:'auto'}}><img src={image+'portfolio-mobile-selection.png'} alt="家具を選択し回転・詳細・削除を操作できる2D画面" width={390} height={844} style={{width:'100%',height:'auto'}}/><figcaption>選択枠からサイズや位置を調整。</figcaption></figure>
       </div>
       <h3>2. 人の目線で暮らしを試す</h3>
-      <p>人型を部屋に置いて歩行モードへ。後ろから・上から・一人称の視点で家具の間を移動し、椅子やソファに座る、ベッドに寝る、ロフトベッドのはしごを登る、家族を呼ぶ、離れたドアを開閉するなどの動作を試せます。PCはキーボードとマウス、スマートフォンは移動パッドとスワイプで操作できます。</p>
+      <p>人型を部屋に置いて歩行モードへ。後ろから・上から・一人称の視点で家具の間を移動し、椅子やソファに座る、ベッドや十分な長さのソファに寝る、ロフトベッドのはしごを登る、家族を呼ぶ、離れたドアを開閉するなどの動作を試せます。体格は大・中・小から選択し、目線モードのまま家具の向き・タイプ・寸法・色を調整できます。PCはキーボードとマウス、スマートフォンは移動パッドとスワイプで操作できます。</p>
       <div className="screen-grid" aria-label="3D空間の人物目線">
         <figure style={{maxWidth:300,marginInline:'auto'}}><img src={image+'portfolio-mobile-tps.png'} alt="三人称視点で人物と部屋を確認するスマートフォンの3D画面" width={780} height={1688} style={{width:'100%',height:'auto'}}/><figcaption>後ろから — 人物と家具の位置関係。</figcaption></figure>
         <figure style={{maxWidth:300,marginInline:'auto'}}><img src={image+'portfolio-mobile-household.png'} alt="上からの視点で家族を呼び、同じ空間の3人と家具を確認したスマートフォン画面" width={780} height={1688} style={{width:'100%',height:'auto'}}/><figcaption>上から — 家族の動きと家具の位置関係を確認。</figcaption></figure>
