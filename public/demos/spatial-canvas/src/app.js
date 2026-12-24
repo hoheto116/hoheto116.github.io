@@ -1,3 +1,4 @@
+import {furnitureCatalog, furnitureCategories, furnitureInCategory} from './domain/furniture-catalog.js';
 import {wanderTick} from './domain/person-behavior.js';
 import {stepPeople,spawnPeople} from './domain/multi-person.js';
 import {lyingStep,floorLyingStep,rollVector} from './domain/lying-motion.js';
@@ -17,16 +18,8 @@ import { clearRecoveryDraft, loadRecoveryDraft, loadWorkspace, saveRecoveryDraft
 
 const root = document.querySelector('#app');
 const colors = { ink: '#263d3a', muted: '#75817a', line: '#e3e4dc', bg: '#f5f5ef', paper: '#fffefa', accent: '#d8835e' };
-const catalog = [
-  { type: 'desk', label: 'デスク', widthMm: 1200, depthMm: 600, heightMm: 720, color: '#bc8d64', material: 'wood' },
-  { type: 'chair', label: '椅子', widthMm: 500, depthMm: 550, heightMm: 850, color: '#b8aa91', material: 'wood' },
-  { type: 'sofa', label: 'ソファ', widthMm: 1800, depthMm: 850, heightMm: 820, color: '#7d918a', material: 'fabric' },
-  { type: 'bed', label: 'ベッド', widthMm: 1400, depthMm: 2000, heightMm: 500, color: '#8c9e99', material: 'fabric' },
-  { type: 'bookshelf', label: '本棚', widthMm: 800, depthMm: 350, heightMm: 1800, color: '#a87954', material: 'wood' },
-  { type: 'cabinet', label: 'キャビネット', widthMm: 900, depthMm: 450, heightMm: 1100, color: '#ad8a6b', material: 'wood' },
-  { type: 'rug', label: 'ラグ・マット', widthMm: 1600, depthMm: 1200, heightMm: 12, color: '#b7a384', material: 'fabric' },
-  { type: 'loftBed', label: 'ロフトベッド', widthMm: 2100, depthMm: 1000, heightMm: 2000, color: '#a87954', material: 'wood' },
-];
+const catalog = furnitureCatalog;
+let catalogCategory = 'basic';
 
 const deep = (value) => structuredClone(value);
 const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
@@ -425,10 +418,13 @@ function inspectorMarkup(forcePlan = false) {
 }
 
 function furnitureLibraryMarkup() {
-  return `<p class="panel-help">家具を床面へドラッグ。クリックでも配置できます。</p><section class="inspector-section furniture-library"><div class="section-heading"><div><span class="eyebrow">抽象家具</span><h2>家具を追加</h2></div><span class="count-pill">${currentLayout()?.body.slots.length || 0}</span></div><div class="catalog-grid">${catalog.map((item) => `<button class="catalog-item" data-add="${item.type}" title="${item.label}をドラッグまたはクリックで配置"><span class="furniture-icon ${item.type}">${iconFor(item.type)}</span><span>${item.label}</span><small>${item.widthMm} × ${item.depthMm}</small></button>`).join('')}</div></section>`;
+  const categoryItems=furnitureInCategory(catalogCategory);
+  return `<p class="panel-help">家具を床面へドラッグ。タップでも配置できます。</p><section class="inspector-section furniture-library"><div class="catalog-categories" role="group" aria-label="家具のカテゴリ">${furnitureCategories.map(category=>`<button type="button" data-catalog-category="${category.id}" aria-pressed="${category.id===catalogCategory}" class="${category.id===catalogCategory?'active':''}">${category.label}</button>`).join('')}</div><div class="catalog-grid">${categoryItems.map(item=>`<button class="catalog-item" data-add="${item.type}" title="${item.label}をドラッグまたはクリックで配置" style="--furniture-color:${item.color}"><span class="furniture-icon ${item.type}">${iconFor(item.type)}</span><span>${item.label}</span><small>${item.widthMm} × ${item.depthMm}</small></button>`).join('')}</div><p class="catalog-assumption">寸法は編集できる目安です。</p></section>`;
 }
 
 let setFilters = { tag: '', furnitureType: '', sort: 'priceAsc', page: 1 };
+let productQuery = '';
+const productSearchText = value => String(value??'').normalize('NFKC').toLocaleLowerCase('ja-JP').trim();
 
 function makeMySet(layout, name = '新しいマイセット', mode = 'strict') {
   return {
@@ -455,13 +451,13 @@ function commercePanelMarkup() {
   const mySet = currentMySet(), layout = currentLayout(), slot = selectedSlot();
   const choices = layout?.body.slots || [];
   const selectedChoice = choiceFor(mySet, slot?.id);
-  const products = [...state.products].sort((a, b) => a.body.name.localeCompare(b.body.name, 'ja'));
+  const products = state.products.filter(product=>productSearchText(product.body.name).includes(productSearchText(productQuery))).sort((a,b)=>a.body.name.localeCompare(b.body.name,'ja'));
   const productRows = products.map((product) => {
     const price = product.body.price?.amountMinor;
     const dims = product.body.dimensions || {};
     const choice = choiceFor(mySet, slot?.id), included = choice?.candidateProductRevisionIds.includes(product.revisionId);
     return `<article class="product-card"><div><strong>${escapeHtml(product.body.name)}</strong><small>${dims.widthMm ?? '不明'} × ${dims.depthMm ?? '不明'} × ${dims.heightMm ?? '不明'} mm · ${formatYen(price)}</small>${product.body.sourceUrl ? `<a href="${escapeHtml(product.body.sourceUrl)}" target="_blank" rel="noreferrer">商品ページ</a>` : '<small>URLなし</small>'}</div><button class="button button-light" data-add-candidate="${escapeHtml(product.revisionId)}" ${!mySet || !slot || included ? 'disabled' : ''}>${included ? '候補に追加済み' : 'この家具の候補に追加'}</button></article>`;
-  }).join('') || '<p class="empty-list">商品候補はまだありません</p>';
+  }).join('') || (productQuery?'<p class="empty-list">一致する登録商品がありません。</p>':'<p class="empty-list">商品候補はまだありません</p>');
   const candidateRows = selectedChoice ? selectedChoice.candidateProductRevisionIds.map((revisionId) => {
     const product = productByRevision(revisionId);
     if (!product) return '';
@@ -480,12 +476,32 @@ function commercePanelMarkup() {
   const blocking = issueRows.some((item) => item.severity === 'BLOCK' || item.severity === 'UNKNOWN') || (mySet?.body.mode === 'strict' && issueRows.some((item) => item.code === 'SLOT_LIMIT'));
   const confirmed = confirmedAt(mySet);
   const layoutOptions = state.layouts.filter((item) => item.body.floorPlanRevisionId === currentPlan()?.revisionId).map((item) => `<option value="${escapeHtml(item.documentId)}" ${item.documentId === layout?.documentId ? 'selected' : ''}>${escapeHtml(item.body.name)}</option>`).join('');
-  return `<section class="inspector-section commerce-list"><div class="section-heading"><div><span class="eyebrow">MY SET</span><h2>マイセット</h2></div><button class="button button-dark" id="create-myset">＋ この配置から作成</button></div><div class="commerce-filters"><label>タグ<input id="set-filter-tag" value="${escapeHtml(setFilters.tag)}" placeholder="例: 仕事"></label><label>家具<select id="set-filter-type"><option value="">すべて</option>${catalog.map((item) => `<option value="${item.type}" ${setFilters.furnitureType === item.type ? 'selected' : ''}>${item.label}</option>`).join('')}</select></label><label>金額順<select id="set-sort"><option value="priceAsc" ${setFilters.sort === 'priceAsc' ? 'selected' : ''}>安い順</option><option value="priceDesc" ${setFilters.sort === 'priceDesc' ? 'selected' : ''}>高い順</option></select></label></div><div class="myset-list">${listRows}</div>${pageMarkup}</section>${mySet ? `<section class="inspector-section commerce-details"><div class="set-fields"><div class="section-heading"><div><span class="eyebrow">SET DETAILS</span><h2>${escapeHtml(mySet.body.name)}</h2></div><span class="mini-tag">${confirmed && dirty() ? '確定版から編集' : confirmed ? '確定済み' : '草稿'}</span></div><div class="myset-actions"><button class="button button-light button-full" id="duplicate-myset">マイセットと配置案を複製</button></div><form id="myset-form" class="form-stack"><label>セット名<input name="name" maxlength="80" value="${escapeHtml(mySet.body.name)}" required></label><label>配置案<select name="layoutId">${layoutOptions}</select></label><label>モード<select name="mode"><option value="strict" ${mySet.body.mode === 'strict' ? 'selected' : ''}>厳密</option><option value="proposal" ${mySet.body.mode === 'proposal' ? 'selected' : ''}>提案</option></select></label><label>タグ（カンマ区切り）<input name="tags" value="${escapeHtml(mySet.body.tags.join(', '))}" placeholder="仕事, 収納"></label><label>予算 <span>円</span><input name="budget" type="number" min="0" step="1" value="${mySet.body.budgetMinor ?? ''}"></label><button class="button button-dark button-full">セット情報を更新</button></form><div class="set-summary"><span>購入予定の既知小計</span><strong>${formatYen(summary.knownSubtotalMinor)}</strong><small>${summary.unknownCount ? `金額または購入区分が未定: ${summary.unknownCount} 件` : '未確定の金額はありません'}</small></div><div class="choice-list">${choices.map((entry) => { const choice = choiceFor(mySet, entry.id); return `<div class="choice-row"><strong>${escapeHtml(prettyType(entry.type))}</strong><label>所有区分<select data-ownership="${escapeHtml(entry.id)}"><option value="planned" ${choice?.ownership === 'planned' ? 'selected' : ''}>購入予定</option><option value="owned" ${choice?.ownership === 'owned' ? 'selected' : ''}>所有済み</option><option value="undecided" ${choice?.ownership === 'undecided' ? 'selected' : ''}>未定</option></select></label><small>${choice?.candidateProductRevisionIds.length || 0} 候補</small></div>`; }).join('')}</div></div><div class="product-choice"><div class="section-heading subheading"><div><span class="eyebrow">SELECTED FURNITURE</span><h3>${slot ? escapeHtml(prettyType(slot.type)) : '家具を選択'}</h3></div></div><div class="candidate-list">${candidateRows}</div><p class="micro-hint">採用商品の寸法をキャンバスでプレビューします。元の配置案は変更されません。</p>${mySet.body.mode === 'proposal' && selectedChoice?.selectedProductRevisionId ? '<button class="button button-light button-full" id="apply-product-dimensions">選択商品の寸法で派生案を作成</button>' : ''}</div><div class="confirm-box"><p>${blocking ? '確定には配置条件の見直しが必要です。' : '保存後、この版を確定できます。'}</p><button class="button button-dark button-full" id="confirm-myset" ${blocking || confirmed || dirty() ? 'disabled' : ''}>${confirmed ? 'この版は確定済み' : dirty() ? '先に保存してください' : 'マイセットを確定'}</button></div></section>` : '<section class="inspector-section"><p class="empty-list">マイセットを作成すると、商品候補と購入額を管理できます。</p></section>'}<section class="inspector-section commerce-products"><div class="section-heading"><div><span class="eyebrow">PRODUCT CANDIDATES</span><h2>手動で商品を登録</h2></div></div><form id="product-form" class="form-stack"><label>商品名<input name="name" maxlength="120" required></label><label>商品URL（任意）<input name="url" type="url" placeholder="https://"></label><div class="field-grid"><label>幅 <span>mm</span><input name="width" type="number" min="1" step="1"></label><label>奥行き <span>mm</span><input name="depth" type="number" min="1" step="1"></label><label>高さ <span>mm</span><input name="height" type="number" min="1" step="1"></label><label>価格 <span>円</span><input name="price" type="number" min="0" step="1"></label></div><button class="button button-dark button-full">商品を保存</button><small>URLは記録のみ行い、外部サイトへ接続しません。</small></form><div class="product-list">${productRows}</div></section>`;
+  return `<section class="inspector-section commerce-list"><div class="section-heading"><div><span class="eyebrow">MY SET</span><h2>マイセット</h2></div><button class="button button-dark" id="create-myset">＋ この配置から作成</button></div><div class="commerce-filters"><label>タグ<input id="set-filter-tag" value="${escapeHtml(setFilters.tag)}" placeholder="例: 仕事"></label><label>家具<select id="set-filter-type"><option value="">すべて</option>${catalog.map((item) => `<option value="${item.type}" ${setFilters.furnitureType === item.type ? 'selected' : ''}>${item.label}</option>`).join('')}</select></label><label>金額順<select id="set-sort"><option value="priceAsc" ${setFilters.sort === 'priceAsc' ? 'selected' : ''}>安い順</option><option value="priceDesc" ${setFilters.sort === 'priceDesc' ? 'selected' : ''}>高い順</option></select></label></div><div class="myset-list">${listRows}</div>${pageMarkup}</section>${mySet ? `<section class="inspector-section commerce-details"><div class="set-fields"><div class="section-heading"><div><span class="eyebrow">SET DETAILS</span><h2>${escapeHtml(mySet.body.name)}</h2></div><span class="mini-tag">${confirmed && dirty() ? '確定版から編集' : confirmed ? '確定済み' : '草稿'}</span></div><div class="myset-actions"><button class="button button-light button-full" id="duplicate-myset">マイセットと配置案を複製</button></div><form id="myset-form" class="form-stack"><label>セット名<input name="name" maxlength="80" value="${escapeHtml(mySet.body.name)}" required></label><label>配置案<select name="layoutId">${layoutOptions}</select></label><label>モード<select name="mode"><option value="strict" ${mySet.body.mode === 'strict' ? 'selected' : ''}>厳密</option><option value="proposal" ${mySet.body.mode === 'proposal' ? 'selected' : ''}>提案</option></select></label><label>タグ（カンマ区切り）<input name="tags" value="${escapeHtml(mySet.body.tags.join(', '))}" placeholder="仕事, 収納"></label><label>予算 <span>円</span><input name="budget" type="number" min="0" step="1" value="${mySet.body.budgetMinor ?? ''}"></label><button class="button button-dark button-full">セット情報を更新</button></form><div class="set-summary"><span>購入予定の既知小計</span><strong>${formatYen(summary.knownSubtotalMinor)}</strong><small>${summary.unknownCount ? `金額または購入区分が未定: ${summary.unknownCount} 件` : '未確定の金額はありません'}</small></div><div class="choice-list">${choices.map((entry) => { const choice = choiceFor(mySet, entry.id); return `<div class="choice-row"><strong>${escapeHtml(prettyType(entry.type))}</strong><label>所有区分<select data-ownership="${escapeHtml(entry.id)}"><option value="planned" ${choice?.ownership === 'planned' ? 'selected' : ''}>購入予定</option><option value="owned" ${choice?.ownership === 'owned' ? 'selected' : ''}>所有済み</option><option value="undecided" ${choice?.ownership === 'undecided' ? 'selected' : ''}>未定</option></select></label><small>${choice?.candidateProductRevisionIds.length || 0} 候補</small></div>`; }).join('')}</div></div><div class="product-choice"><div class="section-heading subheading"><div><span class="eyebrow">SELECTED FURNITURE</span><h3>${slot ? escapeHtml(prettyType(slot.type)) : '家具を選択'}</h3></div></div><div class="candidate-list">${candidateRows}</div><p class="micro-hint">採用商品の寸法をキャンバスでプレビューします。元の配置案は変更されません。</p>${mySet.body.mode === 'proposal' && selectedChoice?.selectedProductRevisionId ? '<button class="button button-light button-full" id="apply-product-dimensions">選択商品の寸法で派生案を作成</button>' : ''}</div><div class="confirm-box"><p>${blocking ? '確定には配置条件の見直しが必要です。' : '保存後、この版を確定できます。'}</p><button class="button button-dark button-full" id="confirm-myset" ${blocking || confirmed || dirty() ? 'disabled' : ''}>${confirmed ? 'この版は確定済み' : dirty() ? '先に保存してください' : 'マイセットを確定'}</button></div></section>` : '<section class="inspector-section"><p class="empty-list">マイセットを作成すると、商品候補と購入額を管理できます。</p></section>'}<section class="inspector-section commerce-products"><form id="product-search" class="product-search" role="search"><label for="product-query">登録済み商品を探す</label><div><input id="product-query" name="query" value="${escapeHtml(productQuery)}" placeholder="商品名" maxlength="120" type="search"><button class="button button-light" type="submit">検索</button>${productQuery?'<button class="button button-light" type="button" id="clear-product-search">解除</button>':''}</div><small>${products.length}件 · 登録済み候補のみ</small></form><div class="product-list">${productRows}</div><div class="section-heading"><div><span class="eyebrow">PRODUCT CANDIDATES</span><h2>手動で商品を登録</h2></div></div><form id="product-form" class="form-stack"><label>商品名<input name="name" maxlength="120" required></label><label>商品URL（任意）<input name="url" type="url" placeholder="https://"></label><div class="field-grid"><label>幅 <span>mm</span><input name="width" type="number" min="1" step="1"></label><label>奥行き <span>mm</span><input name="depth" type="number" min="1" step="1"></label><label>高さ <span>mm</span><input name="height" type="number" min="1" step="1"></label><label>価格 <span>円</span><input name="price" type="number" min="0" step="1"></label></div><button class="button button-dark button-full">商品を保存</button><small>URLは記録のみ行い、外部サイトへ接続しません。</small></form></section>`;
 }
 
 function iconFor(type) {
-  const icons = { rug:'▧', desk: '▱', chair: '▤', sofa: '▰', bed: '▰', bookshelf: '▥', cabinet: '▤', loftBed: '⌂' };
-  return icons[type] || '▭';
+  // Small toolbar pictograms, independent of the full-size furniture geometry.
+  const paths={
+    desk:'M3 8h18v3H3zM5 11v10m14-10v10',
+    diningTable:'M2 7h20v4H2zM5 11v10m14-10v10M7 15h10',
+    lowTable:'M3 11h18v4H3zM6 15v5m12-5v5',
+    chair:'M7 3h10v10H7zM5 13h14v4H5zM7 17v4m10-4v4',
+    sofa:'M4 11V7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v4M2 11h4v6h12v-6h4v9H2zM12 8v9',
+    armchair:'M7 5h10l2 8M5 13l2-8M3 12h4v6h10v-6h4v8H3z',
+    bed:'M3 4h3v16M6 10h5V7H6m5 3h9v8H6m14 0v3',
+    bookshelf:'M4 3h16v18H4zM4 9h16M4 15h16M8 3v6m7 6v6M8 9v6',
+    cabinet:'M3 4h18v16H3zM12 4v16M9 11v3m6-3v3',
+    wardrobe:'M4 2h16v20H4zM12 2v20M9 10v4m6-4v4',
+    dresser:'M3 4h18v16H3zM3 9h18M3 15h18M10 7h4m-4 5h4m-4 6h4',
+    tvStand:'M3 10h18v9H3zM12 10v9M5 19v2m14-2v2M9 14h1m4 0h1',
+    rug:'M3 5h18v14H3zM6 8h12v8H6zM5 3v2m5-2v2m4-2v2m5-2v2M5 19v2m5-2v2m4-2v2m5-2v2',
+    loftBed:'M3 3v18m18-18v18M3 7h18v5H3zm12 5v9m4-9v9m-4-5h4',
+    refrigerator:'M6 2h12v20H6zM6 8h12M9 4v2m0 5v4',
+    washingMachine:'M3 3h18v18H3zM3 8h18M7 5h2m5 0h3M12 10a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9',
+    floorLamp:'M8 3h8l3 6H5zM12 9v11M7 21h10',
+    television:'M3 3h18v13H3zM9 16v3m6-3v3M6 20h12'
+  };
+  return `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[type]||'M4 5h16v14H4z'}"/></svg>`;
 }
 
 
@@ -1479,6 +1495,8 @@ function bindEvents() {
     const setId = state.selection.mySetId, slotId = select.dataset.ownership, ownership = select.value;
     commit((draft) => { const choice = draft.mySets.find((item) => item.documentId === setId)?.body.choices.find((item) => item.slotId === slotId); if (choice) choice.ownership = ownership; });
   });
+  document.querySelector('#product-search')?.addEventListener('submit',event=>{event.preventDefault();productQuery=String(new FormData(event.target).get('query')??'').trim();render();root.querySelector('#product-query')?.focus({preventScroll:true});});
+  document.querySelector('#clear-product-search')?.addEventListener('click',()=>{productQuery='';render();root.querySelector('#product-query')?.focus({preventScroll:true});});
   document.querySelector('#set-filter-tag')?.addEventListener('change', (event) => { setFilters.tag = event.target.value; setFilters.page = 1; render(); });
   document.querySelector('#set-filter-type')?.addEventListener('change', (event) => { setFilters.furnitureType = event.target.value; setFilters.page = 1; render(); });
   document.querySelector('#set-sort')?.addEventListener('change', (event) => { setFilters.sort = event.target.value; setFilters.page = 1; render(); });
@@ -1510,6 +1528,7 @@ function bindEvents() {
     const plan = currentPlan();
     commit((draft) => { const targetPlan = draft.floorPlans.find((entry) => entry.documentId === plan.documentId); const layout = createLayoutDocument(targetPlan, `新しい配置案 ${layoutsForPlan(plan).length+1}`); draft.layouts.push(layout); draft.selection.layoutId = layout.documentId; draft.selection.mySetId = ''; draft.selection.slotId = null; });
   });
+  root.querySelectorAll('[data-catalog-category]').forEach(button=>button.onclick=()=>{catalogCategory=button.dataset.catalogCategory;render();root.querySelector('[data-catalog-category="'+catalogCategory+'"]')?.focus({preventScroll:true});});
   bindFurnitureDrop();
   document.querySelectorAll('[data-migrate]').forEach((button) => button.onclick = () => {
     const source = state.layouts.find((entry) => entry.documentId === button.dataset.migrate), plan = currentPlan();

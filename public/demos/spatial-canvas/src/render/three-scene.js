@@ -5,8 +5,15 @@ import {buildSceneModel} from './scene-model.js';
 // for collision, product dimensions and the placement editor.
 export function furnitureVisualParts(f){
  const {x:w,y:h,z:d}=f.size,parts=[];
- const add=(name,x,y,z,width,height,depth,finish='body')=>parts.push({name,x,y,z,width,height,depth,finish});
- if(f.type==='desk'&&f.componentId===f.slotId){
+ const add=(name,x,y,z,width,height,depth,finish='body',shape='box')=>parts.push({name,x,y,z,width,height,depth,finish,shape});
+ const whole=f.componentId===f.slotId;
+ const slab=(name,y,height,finish='body')=>add(name,0,y,0,w,height,d,finish);
+ const legs=(top,thickness,finish='frame')=>{
+  const leg=Math.min(.06,w*.13,d*.13),height=top-thickness;
+  for(const x of [-1,1])for(const z of [-1,1])add('leg',x*(w*.43-leg/2),-h/2+height/2,z*(d*.43-leg/2),leg,height,leg,finish);
+ };
+ const front=(name,x,y,width,height,finish='body')=>add(name,x,y,d*.47,width,height,d*.04,finish);
+ if(['desk','diningTable','lowTable'].includes(f.type)&&whole){
   const slab=Math.min(.045,h*.12),leg=Math.min(.06,w*.13,d*.13),inset=leg/2+Math.min(.025,w*.04,d*.04);
   add('top',0,h/2-slab/2,0,w,slab,d);
   for(const x of [-1,1])for(const z of [-1,1])add('leg',x*(w/2-inset),-slab/2,z*(d/2-inset),leg,h-slab,leg,'frame');
@@ -23,6 +30,64 @@ export function furnitureVisualParts(f){
   part('duvet',0,h/2-linen/2,long*.12,wide*.96,linen,long*.73,'body');
   const pillows=wide>=1.15?2:1;
   for(let i=0;i<pillows;i++)part('pillow',(i-(pillows-1)/2)*wide*.44,h/2-linen/2,-long*.35,wide*(pillows===2?.4:.66),linen,long*.21,'pillow');
+ }else if(whole&&['sofa','armchair'].includes(f.type)){
+  // Cushion seams, arms and back; visual only (the whole footprint remains occupied).
+  const arm=w*.13,back=d*.19,base=h*.24,feet=h*.09,cushion=h*.23;
+  legs(feet,0);
+  add('base',0,-h/2+feet+base/2,0,w*.94,base,d*.94,'frame');
+  add('back',0,h*.06,-d/2+back/2,w,h*.88,back,'body');
+  for(const side of [-1,1])add('arm',side*(w/2-arm/2),-h*.045,d*.025,arm,h*.66,d*.9,'body');
+  const seats=f.type==='sofa'?Math.max(2,Math.min(3,Math.round(w/.72))):1,span=w-2*arm;
+  for(let i=0;i<seats;i++)add('seat cushion',(i-(seats-1)/2)*span/seats,-h/2+feet+base+cushion/2,d*.07,span/seats*.97,cushion,d*.76,'cushion');
+ }else if(whole&&f.type==='bookshelf'){
+  const side=Math.min(.035,w*.10),board=Math.min(.035,h*.09),rows=Math.max(2,Math.min(5,Math.floor(h/.34)));
+  for(const x of [-1,1])add('side',x*(w/2-side/2),0,0,side,h,d,'frame');
+  add('back',0,0,-d*.47,w-2*side,h,d*.06,'frame');
+  for(let i=0;i<=rows;i++)add('shelf',0,-h/2+board/2+i*(h-board)/rows,0,w-2*side,board,d,'body');
+  for(let i=0;i<rows;i++){
+   const space=(h-board)/rows,bookWidth=(w-2*side)*.11;
+   for(let j=0;j<4;j++){
+    const bookHeight=space*(.55+(i+j)%3*.1);
+    add('book',-w/2+side+bookWidth*(.85+j*1.3),-h/2+board+i*space+bookHeight/2,d*.08,bookWidth,bookHeight,d*.58,['book-green','book-cream','book-rust'][(i+j)%3]);
+   }
+  }
+ }else if(whole&&['cabinet','tvStand','wardrobe','dresser','refrigerator'].includes(f.type)){
+  const isFridge=f.type==='refrigerator',drawers=f.type==='dresser',tv=f.type==='tvStand';
+  add('case',0,0,-d*.025,w,h,d*.95,'body');
+  if(drawers){
+   for(let row=0;row<4;row++){const y=h*(.375-row*.25);front('drawer',0,y,w*.96,h*.23,'panel');add('handle',0,y,d*.493,w*.25,h*.035,d*.012,'hardware');}
+  }else if(isFridge){
+   front('freezer',0,h*.32,w*.95,h*.32,'panel');front('door',0,-h*.175,w*.95,h*.64,'panel');
+   add('handle',w*.34,h*.27,d*.493,w*.035,h*.15,d*.012,'hardware');add('handle',w*.34,-h*.035,d*.493,w*.035,h*.25,d*.012,'hardware');
+  }else{
+   for(const side of [-1,1]){
+    front('door',side*w*.25,0,w*.475,h*.94,'panel');
+    add('handle',side*w*.062,h*.025,d*.493,w*.025,h*.18,d*.012,'hardware');
+   }
+   if(tv)slab('edge',h*.47,h*.06,'frame');
+  }
+ }else if(whole&&f.type==='washingMachine'){
+  add('case',0,0,-d*.03,w,h,d*.94);
+  front('controls',0,h*.35,w*.94,h*.20,'panel');
+  const diameter=Math.min(w*.68,h*.57);
+  add('drum ring',0,-h*.09,d*.472,diameter,diameter,d*.055,'hardware','cylinderZ');
+  add('door glass',0,-h*.09,d*.496,diameter*.78,diameter*.78,d*.008,'glass','cylinderZ');
+  for(let i=0;i<3;i++)add('control',w*(.18+i*.10),h*.35,d*.493,w*.055,h*.045,d*.012,'hardware');
+ }else if(whole&&f.type==='floorLamp'){
+  const base=h*.045,pole=Math.min(w,d)*.10,shade=h*.25;
+  add('base',0,-h/2+base/2,0,w,base,d,'frame','cylinderY');
+  add('pole',0,-shade/2+base/2,0,pole,h-shade-base,pole,'hardware','cylinderY');
+  add('shade',0,h/2-shade/2,0,w,shade,d,'pillow','cylinderY');
+ }else if(whole&&f.type==='television'){
+  add('stand',0,-h*.46,0,w*.68,h*.08,d,'hardware');
+  add('stem',0,-h*.33,0,w*.09,h*.18,d*.12,'frame');
+  add('screen housing',0,h*.11,0,w,h*.78,d*.14,'frame');
+  add('screen',0,h*.11,d*.074,w*.96,h*.73,d*.008,'glass');
+ }else if(whole&&f.type==='rug'){
+  slab('woven base',0,h);
+  const edge=Math.min(w,d)*.024;
+  for(const x of [-1,1])add('border',x*(w/2-edge/2),h*.40,0,edge,h*.20,d,'panel');
+  for(const z of [-1,1])add('border',0,h*.40,z*(d/2-edge/2),w,h*.20,edge,'panel');
  }else add(f.componentId===f.slotId?'body':f.componentId.split(':')[1],0,0,0,w,h,d,f.componentId.includes(':leg:')?'frame':'body');
  return parts;
 }
@@ -35,8 +100,17 @@ export function createThreeRoom(THREE,plan,layout,colorFor=()=>0xa87954,doorAngl
  for(const f of model.furniture){
   const color=new THREE.Color(colorFor(f.type,f.appearance)),c=Math.cos(f.yaw),s=Math.sin(f.yaw);
   for(const p of furnitureVisualParts(f)){
-   const finish=p.finish==='frame'?color.clone().multiplyScalar(.56):p.finish==='mattress'?new THREE.Color(0xf5f0e5):p.finish==='pillow'?new THREE.Color(0xfffbf3):color.clone();
-   const mesh=new THREE.Mesh(new THREE.BoxGeometry(p.width,p.height,p.depth),new THREE.MeshStandardMaterial({color:finish,roughness:p.finish==='frame'?.72:.88}));
+   const finish=({mattress:0xf5f0e5,pillow:0xfffbf3,hardware:0x555b56,glass:0x263a42,'book-green':0x82978a,'book-cream':0xc7bba0,'book-rust':0x986b55})[p.finish];
+   const tint=finish!==undefined?new THREE.Color(finish):color.clone().multiplyScalar(p.finish==='frame'?.64:p.finish==='panel'?.9:p.finish==='cushion'?1.09:1);
+   const material=f.appearance?.material,metal=p.finish==='hardware'||(material==='metal'&&['body','panel','frame'].includes(p.finish));
+   const roughness=p.finish==='glass'?.27:metal?.48:material==='fabric'?.96:material==='wood'?.78:.82;
+   let geometry;
+   if(p.shape==='cylinderY'){
+    geometry=new THREE.CylinderGeometry(.5,.5,p.height,20);geometry.scale(p.width,1,p.depth);
+   }else if(p.shape==='cylinderZ'){
+    geometry=new THREE.CylinderGeometry(.5,.5,p.depth,24);geometry.rotateX(Math.PI/2);geometry.scale(p.width,p.height,1);
+   }else geometry=new THREE.BoxGeometry(p.width,p.height,p.depth);
+   const mesh=new THREE.Mesh(geometry,new THREE.MeshStandardMaterial({color:tint,roughness,metalness:metal?.38:0}));
    mesh.position.set(f.position.x+p.x*c+p.z*s,f.position.y+p.y,f.position.z-p.x*s+p.z*c);
    mesh.rotation.y=f.yaw;mesh.castShadow=true;mesh.receiveShadow=true;mesh.userData.slotId=f.slotId;mesh.userData.componentId=f.componentId;mesh.userData.visualPart=p.name;group.add(mesh);
   }

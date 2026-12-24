@@ -11,11 +11,29 @@ try{
  for(const width of [1440,390,320]){
   const page=await browser.newPage({viewport:{width,height:width===390?844:width===320?568:900},hasTouch:width<=390,isMobile:width<=390,deviceScaleFactor:width<=390?2:1});
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
+  // Portfolio is an applicant-facing case study, not an internal milestone log.
+  await page.goto('http://localhost:4173/works/spatial-canvas/');
+  const content=await page.locator('main').innerText();
+  assert.ok(!/phase\s*\d/i.test(content));
+  for(const heading of ['コンセプト','想定の使い方','技術スタック','拡張計画'])assert.ok(content.includes(heading));
+  await page.waitForFunction(()=>[...document.querySelectorAll('main img')].length>=6&&[...document.querySelectorAll('main img')].every(i=>i.complete&&i.naturalWidth>0));
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'portfolio overflows');
+  if(width===390)await page.screenshot({path:'verification-results/portfolio-390.png'});
   await page.goto('http://localhost:4173/demos/spatial-canvas/index.html');
-  // Verify that the built Pages demo contains the new 2D edit controls.
+  // Verify that the built Pages demo contains the current furniture library and edit controls.
   await page.locator('.room-canvas').waitFor();
   const count=await page.locator('.room-canvas .furniture[data-slot]').count();
   await page.locator('[data-panel="furniture"]').click();
+  await page.locator('[data-catalog-category="appliance"]').click();
+  assert.equal(await page.locator('[data-add="refrigerator"]').count(),1);
+  await page.locator('[data-add="refrigerator"]').click();
+  await page.locator('#place-center').click();
+  assert.equal(await page.locator('.room-canvas .furniture[data-slot]').count(),count+1);
+  assert.ok((await page.locator('.furniture-selection-frame').getAttribute('data-edit-slot')).startsWith('refrigerator-'));
+  await page.locator('#quick-delete').click();
+  assert.equal(await page.locator('.room-canvas .furniture[data-slot]').count(),count);
+  await page.locator('[data-panel="furniture"]').click();
+  await page.locator('[data-catalog-category="basic"]').click();
   await page.locator('[data-add="chair"]').click();
   await page.locator('#place-center').click();
   const frame=page.locator('.furniture-selection-frame');
