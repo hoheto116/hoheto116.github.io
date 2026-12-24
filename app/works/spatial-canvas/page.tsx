@@ -1,6 +1,6 @@
 import Link from 'next/link';
 
-const demo = '/demos/spatial-canvas/index.html?v=req24-20261222';
+const demo = '/demos/spatial-canvas/index.html?v=phase4-20261224&experimentalThree=1';
 
 export default function SpatialCanvasPage() {
   return <main>
@@ -9,8 +9,8 @@ export default function SpatialCanvasPage() {
       <h1>Spatial Canvas<span>暮らしの空間を、家具配置から購入計画まで設計する。</span></h1>
       <p>部屋の寸法をもとに家具を配置し、複数のレイアウトと商品候補、購入予定額を比較し、人の目線で動線を検討できるWebアプリです。</p>
       <a className="feature-primary" href={demo}>操作デモを開く</a>
-      <p>合成サンプル・登録不要 · 個人情報を入力しないでください。</p>
-      <div className="screen-grid" aria-label="デモのサンプル画面">
+      <p>Phase 4 品質確認版 · 合成サンプル・登録不要 · 個人情報を入力しないでください。</p>
+      <div className="screen-grid" aria-label="従来版のサンプル画面">
         <figure>
           <img src="/images/spatial-canvas/demo-2d.jpg?v=616ff2b" alt="合成サンプルに椅子とソファを追加した2D編集例" width={1440} height={900} style={{ width: '100%', height: 'auto' }} />
           <figcaption>2D — 家具を配置した合成サンプルの編集例。</figcaption>
@@ -51,7 +51,7 @@ export default function SpatialCanvasPage() {
         </figure>
       </div>
       <h2>部屋の中で暮らす体験</h2>
-      <p>目線切替でFPSとTPS（三人称）を選べます。椅子・ベッドに近づくと座る・寝るアクション、空いた床では寝転ぶアクションを実行できます。立つまで移動を止め、配置案には影響しません。TPSカメラが壁などに干渉する狭い位置はFPSに戻ります。</p>
+      <p>目線切替でFPSとTPS（三人称）を選べます。椅子・ベッドに近づくと座る・寝るアクション、空いた床では寝転ぶアクションを実行できます。品質確認版では上方視点への切替、寝転んだ状態での移動、複数人物の生活動作も試せます。配置案には影響しません。TPSカメラが壁などに干渉する狭い位置はFPSに戻ります。</p>
       <div className="screen-grid" aria-label="三人称と姿勢の体験例">
         <figure style={{maxWidth:300,marginInline:'auto'}}><img src="/images/spatial-canvas/demo-mobile-tps.jpg?v=req24-20261222" alt="人物の後ろから部屋を確認する三人称表示" width={390} height={844} style={{width:'100%',height:'auto'}}/><figcaption>TPS — 人物と家具の位置関係を確認。</figcaption></figure>
         <figure><img src="/images/spatial-canvas/demo-furniture-overlap.jpg?v=616ff2b" alt="机の下にラグを敷き椅子を配置した合成サンプルの検証画面" width={1440} height={900} style={{width:'100%',height:'auto'}}/><figcaption>配置検証 — ラグと家具の重なり、椅子の引き出し例。</figcaption></figure>
@@ -76,7 +76,7 @@ export default function SpatialCanvasPage() {
       <h3>元の設計を保持する版管理</h3>
       <p>配置案と商品候補の版を保持し、商品寸法を反映した派生案でも元案を残せる設計です。価格が未入力の場合と0円の場合を区別します。</p>
       <h3>サーバーを必要としないデモ</h3>
-      <p>ブラウザー標準のJavaScript、SVG、IndexedDBを使用し、合成サンプルで独立して操作できる形にしています。</p>
+      <p>JavaScript、SVG、Three.js、IndexedDBを使用し、合成サンプルで独立して操作できる形にしています。</p>
       <div className="architecture"><div className="architecture-row"><span>2D / 回転3D / 人物目線</span><span>商品・セット比較</span></div><p>↓ 共通データモデル ↓</p><div>空間判定・版管理・価格集計</div><p>↓ 明示保存 ↓</p><div>IndexedDB（ブラウザー内）</div></div>
     </section>
     <section>
