@@ -8,6 +8,12 @@ const attr=v=>String(v??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 export function cameraCoordinates(point, camera) {
   const x=point.x-camera.xMm,z=point.z-camera.zMm,y=point.y-camera.eyeMm;
+  if(camera.direction&&camera.up){
+   const f=camera.direction,u=camera.up;
+   // Model coordinates have a north-positive plan convention (reflected in WebGL).
+   const r={x:u.y*f.z-u.z*f.y,y:u.z*f.x-u.x*f.z,z:u.x*f.y-u.y*f.x};
+   return {x:x*r.x+y*r.y+z*r.z,y:x*u.x+y*u.y+z*u.z,z:x*f.x+y*f.y+z*f.z};
+  }
   const s=Math.sin(camera.yaw),c=Math.cos(camera.yaw),p=Math.sin(camera.pitch||0),q=Math.cos(camera.pitch||0);
   const forward=x*s+z*c;
   return {x:x*c-z*s,y:y*q-forward*p,z:forward*q+y*p};

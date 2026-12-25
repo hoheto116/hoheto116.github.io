@@ -143,10 +143,11 @@ try{
     assert.equal(await page.locator('.walk-furniture-tools').count(),0,'a drag must not select furniture');
     assert.deepEqual(await state(),initial,'furniture edits do not move the avatar');
    }
+   if(mode==='fps')assert.ok(Math.abs(Number(await hud.getAttribute('data-walk-pitch'))+9*Math.PI/180)<1e-6,'standing initial pitch is 9 degrees down');
    if(mode!=='top'){
     const before=await yaw();await turn(1);const right=await yaw();
-    assert.ok(right<before-.001,mode+' pad right turns screen-right');
-    await turn(-1);assert.ok((await yaw())>right+.001,mode+' pad left turns screen-left');
+    assert.ok(right>before+.001,mode+' pad right turns screen-right');
+    await turn(-1);assert.ok((await yaw())<right-.001,mode+' pad left turns screen-left');
     assert.deepEqual(await state(),initial,'lateral pad input turns without displacement');
    }
    await page.screenshot({path:'verification-results/experience-'+width+'-'+mode+'.png'});
@@ -166,7 +167,7 @@ try{
     assert.ok(Math.abs((await yaw())-before)<.01,'thumb-centred press remains neutral');
     await session.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:start.x+b.width*.33,y:start.y}]});
     await page.waitForTimeout(180);
-    assert.ok((await yaw())<before-.01,'drag from touch origin turns right');
+    assert.ok((await yaw())>before+.01,'drag from touch origin turns right');
     await session.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
     const stopped=await yaw();await page.waitForTimeout(180);
     assert.equal(await yaw(),stopped,'release must stop the turn');
@@ -218,6 +219,7 @@ try{
   await page.locator('[data-view="walk"]').click();
   await page.locator('.experimental-three-walk canvas').waitFor({timeout:15000});
   await page.locator('#walk-action').click();
+  await page.waitForFunction(()=>document.querySelector('.walk-hud')?.dataset.walkPose==='floor'&&!document.querySelector('#walk-action')?.disabled);
   assert.equal(await hud.getAttribute('data-walk-pose'),'floor');
   assert.equal(await page.locator('#walk-joystick').count(),0);
   assert.equal(await page.locator('[data-walk-dir]').count(),2);
@@ -228,9 +230,9 @@ try{
   const rb=await roll.boundingBox();
   await page.mouse.move(rb.x+rb.width/2,rb.y+rb.height/2);await page.mouse.down();
   await page.waitForTimeout(250);await page.mouse.up();
-  const right=await coords();assert.ok(right[0]<lie[0]&&right[1]===lie[1],'right rolls along fixed lateral axis');
+  const right=await coords();assert.ok(right[0]>lie[0]&&right[1]===lie[1],'right rolls along fixed lateral axis');
   await page.locator('[data-walk-dir="roll-left"]').click();
-  const left=await coords();assert.ok(left[0]>right[0]&&left[1]===right[1]);
+  const left=await coords();assert.ok(left[0]<right[0]&&left[1]===right[1]);
   await page.screenshot({path:'verification-results/roll-'+width+'.png'});
   await page.locator('#walk-perspective').click();
   assert.equal(await page.locator('[data-walk-dir]').count(),2);

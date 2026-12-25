@@ -1,6 +1,6 @@
 import Link from 'next/link';
 
-const demo = '/demos/spatial-canvas/index.html?v=portfolio-c1b155a';
+const demo = '/demos/spatial-canvas/index.html?v=portfolio-eye-359c1c6';
 const image = '/images/spatial-canvas/';
 
 export default function SpatialCanvasPage() {

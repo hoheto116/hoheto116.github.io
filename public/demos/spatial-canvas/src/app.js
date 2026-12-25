@@ -3,7 +3,7 @@ import {furnitureCatalog, furnitureCategories, furnitureInCategory, furnitureVar
 import {promotionLinks,safeExternalUrl,createPromotionDiagnostics} from './domain/promotion.js';
 import {wanderTick} from './domain/person-behavior.js';
 import {stepPeople,spawnPeople} from './domain/multi-person.js';
-import {lyingStep,floorLyingStep,rollVector} from './domain/lying-motion.js';
+import {lyingStep,floorLyingStep,rollVector,rollInput,firstPersonCamera,DEFAULT_LOOK_PITCH, isLyingPose} from './domain/lying-motion.js';
 import {doorFrames,doorLeaf,doorSweep} from './domain/door-swing.js';
 import {createThreeViewport} from './render/three-viewport.js';
 import {openHouseholdPanel} from './render/household-panel.js';
@@ -62,7 +62,6 @@ const walkViewName=()=>view==='2d'?'上から':walkPerspective==='tps'?'後ろ�
 let walkWebglFailed=false,lastWalkViewName=null;
 let doorAngles=Object.create(null),doorAnimation=null,poseAnimation=null;
 // The perspective WebGL camera's right is -X when facing +Z; the SVG and overhead plan's right is +X.
-const walkViewRightSign=()=>view==='walk'&&enhancedWalk()&&!walkWebglFailed?-1:1;
 let walkBody = bodyPreset('medium');
 let walkTimer = null;
 let arrivalBags=[],family=[],familyTimer=null,familyState={seed:42,tick:0,headings:{}};
@@ -416,7 +415,7 @@ function roomSvgMarkup() {
     // Very wide, short displays slice the nominal SVG vertically. A wider
     // camera on landscape phones preserves enough floor/furniture to orient.
     const focal=matchMedia('(max-height: 500px) and (orientation: landscape)').matches?150:matchMedia('(max-width: 600px) and (orientation: portrait)').matches?280:455;
-    const eye={...avatar,...walkBody,eyeMm:walkPose?.eyeMm??walkBody.eyeMm};
+    const eye=firstPersonCamera(walkBody,avatar,walkPose);
     const camera=walkPerspective==='tps'?thirdPersonCamera(currentWalkWorld(),walkBody,avatar,walkPose):eye;
     return perspectiveMarkup(plan.body,layout.body,camera,colorFor,camera.thirdPerson?Math.min(focal,340):focal,camera.thirdPerson?{avatar:walkPose?{...avatar,yaw:walkPose.yaw}:avatar,body:walkBody,pose:walkPose}:null,[],walkSelectedId);
   }
@@ -931,7 +930,7 @@ function setAvatarAt(start,yaw=null){
   clearFamily();
   const world=currentWalkWorld(),nearest=world.obstacles.filter(b=>b.kind!=='door'&&b.yMm<walkBody.heightMm).sort((a,b)=>Math.hypot(a.xMm-start.xMm,a.zMm-start.zMm)-Math.hypot(b.xMm-start.xMm,b.zMm-start.zMm))[0];
   if(yaw===null)yaw=nearest?Math.atan2(nearest.xMm-start.xMm,nearest.zMm-start.zMm):0;
-  walkPose=null;avatar={...start,yaw,pitch:-.15,layoutId:currentLayout()?.documentId,planId:currentPlan()?.documentId};walkBlocked=null;
+  walkPose=null;avatar={...start,yaw,pitch:DEFAULT_LOOK_PITCH,layoutId:currentLayout()?.documentId,planId:currentPlan()?.documentId};walkBlocked=null;
 }
 function startWalk(mode,place=false){
   fixtureTool=null;selectedFixtureId=null;
@@ -978,13 +977,13 @@ function stepPerson(direction){
   if(walkPose)return;
   const a=avatar;let forward=0,right=0;
   if(direction==='forward')forward=1;if(direction==='back')forward=-1;if(direction==='left')right=-1;if(direction==='right')right=1;
-  if(direction==='turn-left'||direction==='turn-right'){a.yaw+=(direction==='turn-left'?-1:1)*walkViewRightSign()*Math.PI/12;walkBlocked=null;refreshScene();return;}
+  if(direction==='turn-left'||direction==='turn-right'){a.yaw+=(direction==='turn-left'?-1:1)*Math.PI/12;walkBlocked=null;refreshScene();return;}
   movePerson(forward,right,120);
 }
 function movePerson(forward,right,step=120){
   if(canvasMode!=='walk'||walkPlacing||walkSettingsOpen||doorAnimation||poseAnimation||walkPose||!avatarForLayout()||(!forward&&!right))return;
   const a=avatar,world=currentWalkWorld();
-  const v=walkVector(forward,right*walkViewRightSign(),view==='walk'?a.yaw:0,step);
+  const v=walkVector(forward,right,view==='walk'?a.yaw:0,step);
   if(view!=='walk')a.yaw=Math.atan2(v.xMm,v.zMm);
   const result=family.length?(()=>{const p=stepPeople(world,[familySelf(),...family],{self:{dx:v.xMm,dz:v.zMm}})[0];return {position:{xMm:p.xMm,zMm:p.zMm},blocked:p.blocked};})():walkStep(world,walkBody,a,v.xMm,v.zMm);
   if(result.position.xMm!==a.xMm||result.position.zMm!==a.zMm){
@@ -1014,10 +1013,10 @@ function fpsTick(){
   applyFpsInput(forward,right,elapsed);
 }
 function applyFpsInput(forward,right,elapsed){
-  if(walkPose&&['bed','floor'].includes(walkPose.kind)&&canMovePose()){const slot=effectiveLayout().slots.find(s=>s.id===walkPose.slotId);if(!right)return;const lateral=view==='2d'?(Math.cos(walkPose.yaw)>1e-8?-right:right):-right*walkViewRightSign();const v=rollVector(walkPose.yaw,lateral,elapsed);const result=walkPose.kind==='bed'?lyingStep(slot,walkBody,avatar,v.xMm,v.zMm):floorLyingStep(currentWalkWorld(),walkBody,avatar,walkPose.yaw,v.xMm,v.zMm);const distance=Math.hypot(result.position.xMm-avatar.xMm,result.position.zMm-avatar.zMm);Object.assign(avatar,result.position);walkPose.roll=(walkPose.roll||0)+Math.sign(lateral)*distance/Math.max(1,walkBody.widthMm)*Math.PI;reportWalkContact(result.blocked);refreshScene();return;}
+  if(walkPose&&['bed','floor'].includes(walkPose.kind)&&canMovePose()){const slot=effectiveLayout().slots.find(s=>s.id===walkPose.slotId);if(!right)return;const lateral=rollInput(walkPose.yaw,right,view==='2d');const v=rollVector(walkPose.yaw,lateral,elapsed);const result=walkPose.kind==='bed'?lyingStep(slot,walkBody,avatar,v.xMm,v.zMm):floorLyingStep(currentWalkWorld(),walkBody,avatar,walkPose.yaw,v.xMm,v.zMm);const distance=Math.hypot(result.position.xMm-avatar.xMm,result.position.zMm-avatar.zMm);Object.assign(avatar,result.position);walkPose.roll=(walkPose.roll||0)+Math.sign(lateral)*distance/Math.max(1,walkBody.widthMm)*Math.PI;reportWalkContact(result.blocked);refreshScene();return;}
   if(view==='2d'){movePerson(forward,right,FPS_SPEED*elapsed/1000);return;}
   if(Math.hypot(fpsStick.forward,fpsStick.right)>0){
-    const next=fpsPadStep(avatar.yaw,fpsStick,elapsed/1000,walkViewRightSign());
+    const next=fpsPadStep(avatar.yaw,fpsStick,elapsed/1000);
     avatar.yaw=next.yaw;
     if(next.forward||next.right)movePerson(next.forward,next.right,FPS_SPEED*elapsed/1000);
     else {walkBlocked=null;refreshScene();}
@@ -1038,7 +1037,7 @@ function releaseMouseLook(){
 }
 function lookBy(dx,dy){
   if(!fpsReady()||view==='2d'||!Number.isFinite(dx)||!Number.isFinite(dy))return;
-  avatar.yaw+=dx*.008*walkViewRightSign();
+  avatar.yaw+=dx*.008;
   const limit=walkPose&&walkPose.kind!=='sit'?Math.PI*.48:Math.PI/4;
   avatar.pitch=Math.max(-limit,Math.min(limit,avatar.pitch-dy*.006));refreshScene();
 }
@@ -1104,7 +1103,7 @@ function standUp(){
  if(!walkPose)return true;
  const at=walkPose.kind==='floor'?{xMm:avatar.xMm,zMm:avatar.zMm}:walkPose.approach;
  if(!canStandAt(at)){announce('立つ場所に余裕がありません',true,false,1050);return false;}
- Object.assign(avatar,at,{pitch:-.15});walkPose=null;walkBlocked=null;return true;
+ Object.assign(avatar,at,{yaw:isLyingPose(walkPose)?walkPose.yaw:avatar.yaw,pitch:DEFAULT_LOOK_PITCH});walkPose=null;walkBlocked=null;return true;
 }
 // Keep transient climbing outside saved layout data; cancellation restores the
 // original pose. The ladder is a preview of vertical travel, not climbing physics.
@@ -1129,12 +1128,12 @@ function climbLoft(option,down=false){
   const x=transfer>0?mix(option.approach.xMm,bedPoint.xMm,transfer):mix(begin.xMm,option.approach.xMm,approach);
   const z=transfer>0?mix(option.approach.zMm,bedPoint.zMm,transfer):mix(begin.zMm,option.approach.zMm,approach);
   const supportY=Math.round(option.supportY*vertical),ceiling=currentWalkWorld().ceilingMm||2500,visibleHeight=Math.max(250,Math.min(walkBody.heightMm,ceiling-supportY-60));
-  Object.assign(avatar,{xMm:x,zMm:z,yaw:option.ladderYaw,pitch:-.15});
+  Object.assign(avatar,{xMm:x,zMm:z,yaw:option.ladderYaw,pitch:DEFAULT_LOOK_PITCH});
   walkPose={...option,kind:'climb',supportY,eyeMm:supportY+Math.min(walkBody.eyeMm,visibleHeight*.86),visualScale:visibleHeight/walkBody.heightMm,yaw:option.ladderYaw,climbPhase:vertical*7};
   refreshScene();
   if(raw<1){anim.raf=requestAnimationFrame(tick);return;}
   poseAnimation=null;walkBlocked=null;
-  if(down){walkPose=null;Object.assign(avatar,option.approach,{pitch:-.15});}
+  if(down){walkPose=null;Object.assign(avatar,option.approach,{pitch:DEFAULT_LOOK_PITCH});}
   else{walkPose=option;Object.assign(avatar,option.center,{yaw:option.yaw,pitch:option.pitch});}
   render();
  };
@@ -1217,7 +1216,7 @@ function walkHud(){
 function updateExperimentalWalkCamera(){
  if(!experimentalViewport||!avatarForLayout())return;
  if(view==='2d'){const stage=root.querySelector('.experimental-three-walk');if(stage)stage.dataset.camera='top';experimentalViewport.setOverhead(currentPlan().body,false);experimentalViewport.setActors([{...avatar,id:'self',body:walkBody,pose:walkPose},...family.map(p=>({...p,yaw:Math.PI/2-(familyState.headings[p.id]??0)}))]);return;}
- const eye={...avatar,...walkBody,eyeMm:walkPose?.eyeMm??walkBody.eyeMm};
+ const eye=firstPersonCamera(walkBody,avatar,walkPose);
  const camera=walkPerspective==='tps'?thirdPersonCamera(currentWalkWorld(),walkBody,avatar,walkPose):eye;
  experimentalViewport.setCamera(camera,false);
  const stage=root.querySelector('.experimental-three-walk');if(stage)stage.dataset.camera=camera.thirdPerson?'tps':'fps';
@@ -1240,14 +1239,14 @@ function cycleWalkView(){
  if(poseAnimation)return;
  stopWalkHold();releaseMouseLook();
  if(enhancedWalk()){
-  if(view==='2d'){view='walk';walkPerspective='fps';}
+  if(view==='2d'){view='walk';walkPerspective='fps';if(!walkPose)avatar.pitch=DEFAULT_LOOK_PITCH;}
   else if(walkPerspective==='fps'){walkPerspective='tps';}
   else view='2d';
   if(!walkWebglFailed&&!walkPlacing&&root.querySelector('.experimental-three-walk')){
    updateWalkViewLabel();refreshScene();return;
   }
  }else if(view==='2d'){startWalk('walk');return;}
- else walkPerspective=walkPerspective==='fps'?'tps':'fps';
+ else {walkPerspective=walkPerspective==='fps'?'tps':'fps';if(walkPerspective==='fps'&&!walkPose)avatar.pitch=DEFAULT_LOOK_PITCH;}
  render();
 }
 function restoreWalkFallback(stage,host){
@@ -1749,7 +1748,7 @@ function bindWalkEvents(){
   tapControl('#walk-view-tps',()=>{stopWalkHold();walkPerspective='tps';view='walk';render();});
   for(const [id,mode] of [['#walk-view-2d','2d'],['#walk-view-fps','walk']]){
     const control=root.querySelector(id);if(!control)continue;
-    const switchView=()=>{if(enhancedWalk()&&canvasMode==='walk'&&!walkPlacing){stopWalkHold();if(mode==='walk')walkPerspective='fps';view=mode;render();}else startWalk(mode);};
+    const switchView=()=>{if(enhancedWalk()&&canvasMode==='walk'&&!walkPlacing){stopWalkHold();if(mode==='walk'){walkPerspective='fps';if(!walkPose)avatar.pitch=DEFAULT_LOOK_PITCH;}view=mode;render();}else startWalk(mode);};
     control.addEventListener('click',switchView);
     // Touch uses an explicit short press, not a compatibility click following
     // a preceding drag. Mouse and keyboard retain the native click route.
