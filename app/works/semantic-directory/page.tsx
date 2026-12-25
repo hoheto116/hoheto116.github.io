@@ -5,10 +5,15 @@ export const metadata = {
 
 export default function Page(){return <main>
 <section><p className="eyebrow">CASE STUDY / デスクトップ検証版</p><h1>Semantic Directory</h1><p>文書を探す。根拠をたどる。手元のファイルを情報探索の入口に。</p><p>ファイルの保存場所ではなく、情報の内容と関係性を起点に探索するローカルファーストの情報管理基盤を目指しています。</p>
-<div className="detail-demo"><a className="feature-primary" href="/demos/semantic-directory/index.html?v=sd02">合成文書で探索を体験</a><p>ブラウザ版は独立した語彙検索デモです。実ファイルの読み込み・AIモデルの実行・データ送信は行いません。</p><img src="/images/semantic-directory/native-search.png?v=sd02" alt="Linuxのネイティブアプリで合成文書の検索と原文照合を行った画面" width={1440} height={900}/><p>検証版の実画面（LinuxネイティブWebView・合成文書・語彙検索）。</p></div>
+<div className="detail-demo"><a className="feature-primary" href="/demos/semantic-directory/index.html?v=sd03">合成文書で探索を体験</a><p>ブラウザ版ではグラフ型のディレクトリを操作し、保存場所から探す従来の方法と比較できます。合成文書12件を固定語彙ルールで分類・検索する独立したコンセプトデモです。実AI・実ファイルの読込・外部送信はありません。</p><img src="/images/semantic-directory/native-search.png?v=sd02" alt="Linuxのネイティブアプリで合成文書の検索と原文照合を行った画面" width={1440} height={900}/><p>検証版の実画面（LinuxネイティブWebView・合成文書・語彙検索）。</p></div>
 <h2>解決したい課題</h2><p>フォルダ階層やファイル名を覚えていなくても、文書の中身から必要な情報を探せるようにする。検索結果を答えとして扱わず、原文のどこが一致したのかまで確認できる設計を目指します。</p>
 <h3>AIに答えを任せるのではなく、情報を見つける力を高める</h3><p>生成AIによる回答だけで判断するのではなく、探索・関連資料の発見・原本確認を一つの体験にまとめます。既存のファイルを移動せずに利用する構想です。</p></section>
-<section><h2>使い方イメージ</h2><ol><li>「緊急購買」など、知りたい内容を入力する。</li><li>検索結果の文書を選び、該当行と原文を確認する。</li><li>関連カテゴリのボタンを選び、別の文書を探索する。</li><li>検索語を変えるか「すべて表示」で文書一覧に戻る。</li></ol><p>スマートフォンでは、検索結果を選ぶと原文の位置へ移動します。公開デモは架空文書10件を使った語彙一致と共通語による関連表示で、意味検索・自動分類・ファイル登録は製品側の構想または検証機能です。</p><a className="button" href="/demos/semantic-directory/index.html?v=sd02">探索を試す →</a></section>
+<section><h2>グラフ型ディレクトリという考え方</h2>
+<p>一つのフォルダにしか置けない原本を、意味上は複数のカテゴリに所属させます。たとえば「外部委託の個人情報取扱手順」は、調達・情報管理・監査のどこからでも同じ原本へたどり着けます。原本をコピーしたり移動したりする必要はありません。</p>
+<div className="architecture"><div>既存フォルダ / 原本（1つのファイル）</div><p aria-hidden="true">↓ 内容に基づく分類と関連付け ↓</p><div className="architecture-row"><span>調達・契約</span><span>情報管理</span><span>監査・統制</span></div><p aria-hidden="true">↓ 地図や検索から探索 ↓</p><div>同じ原本・該当箇所へ到達</div></div>
+<p>カテゴリ同士のつながりは、共有原本と意味の近さを別々に表す設計です。地図の移動、検索ヒットの強調、分類の調整により、ツリーをたどるだけでは見つけにくい横断的な情報を探索します。</p>
+<h2>使い方イメージ</h2><ol><li>意味マップの「調達・契約」を選ぶと、カテゴリ内のファイルマップと文書一覧が表示される。</li><li>「外部委託の個人情報取扱手順」を選び、原本IDと保存場所を確認する。</li><li>原文の所属先「情報管理」またはミニマップから別のカテゴリへ移動する。同じ原本を複数の入口から参照できる。</li><li>「探索例を試す」で検索に関係するカテゴリを色で強調し、原文の該当箇所を読む。</li><li>「元のフォルダ」表示で物理的な保存場所を比較する。「分類の根拠・調整」では意味カテゴリへの所属を変更して、地図の変化を確認する。</li></ol>
+<p>このデモの分類・検索・関係付けは固定語彙の簡易ルールで計算します。実際のEmbeddingによる意味距離、自動分類の精度、ローカルファイル登録は製品側で検証する領域です。分類調整はブラウザ内に限られ、再読み込みで戻ります。</p><a className="button" href="/demos/semantic-directory/index.html?v=sd03">情報の地図を体験 →</a></section>
 <section><h2>技術構成</h2><div className="architecture"><div>WebView UI — 検索 / カテゴリ / 原文プレビュー</div><p aria-hidden="true">↓</p><div>Rust / Tauri — デスクトップ操作・ローカルIPC</div><p aria-hidden="true">↓</p><div className="architecture-row"><span>Python — 文書検索・原文照合</span><span>追加ローカルAIモデル — 意味検索</span></div></div>
 <p>標準版は語彙検索のみ。AI対応エンジンとローカルモデルを追加すると意味検索・ハイブリッドを選択する設計です。実行時のクラウドAPIを前提としません。</p>
 <h3>原文と検索結果を結びつける</h3><p>参照箇所と原本の版を保持し、ファイルが変更された場合は古い結果を除外します。カテゴリの関連表示は共有文書に基づきます。</p>
@@ -20,3 +25,4 @@ export default function Page(){return <main>
 </section>
 <section><h2>検証範囲と今後</h2><p>Windows / Linuxの標準版インストール、Linuxのネイティブ文書検索と原文確認、AI対応Pythonエンジンのオフライン検索・ブラウザUI試験を確認。正式インストーラーの配布、AI対応版のOS別検証、署名・ライセンス、PDF / Office文書、自動意味分類は別段階です。</p><p><strong>技術:</strong> Rust / Tauri / Python / JavaScript / SQLite（ローカルWeb版） / BM25 / TF-IDF / multilingual-e5-small / RRF</p><h3>将来構想</h3><p>スマートフォンの保存場所を意識しない文書探索、チームのナレッジ管理、MCPやSDKを通じたAIエージェントへの情報提供を検討しています。これらは現時点の公開デモには含まれません。</p></section>
 <a href="/#works">← 制作実績へ</a></main>}
+

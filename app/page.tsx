@@ -76,12 +76,13 @@ export default function Home(){return <main className="portfolio-home">
         <div className="work-card-copy">
           <p className="eyebrow">デスクトップ検証版 · 操作デモ</p>
           <h3>Semantic Directory</h3>
-          <p>ファイル名ではなく文書の内容から探す、ローカルファーストの情報探索ツール。検索結果から原文の該当箇所を確認できます。</p>
-          <div className="work-card-actions"><a className="feature-primary" href="/demos/semantic-directory/index.html?v=sd02">探索デモを体験</a><Link href="/works/semantic-directory/">作品詳細</Link></div>
-          <small>Rust / Tauri / Python · 合成文書のブラウザ体験版</small>
+          <p>ファイルの保存場所を意識せず、情報の意味とつながりから探索するグラフ型ディレクトリ。同じ原本へ複数のカテゴリからたどり着けます。</p>
+          <div className="work-card-actions"><a className="feature-primary" href="/demos/semantic-directory/index.html?v=sd03">探索デモを体験</a><Link href="/works/semantic-directory/">作品詳細</Link></div>
+          <small>Rust / Tauri / Python · 操作できる情報の地図</small>
         </div>
       </article>
     </div>
   </section>
   <section className="home-profile"><h2>開発者について</h2><p>10年以上の実務経験を持つソフトウェアエンジニアです。約10年のJava経験を中心に、バックエンド開発、クラウド基盤、新規プロダクト開発、生成AIの業務導入に携わってきました。</p><p>開発者・プロジェクトリーダーとして、企画・技術選定から実装、リリース、運用改善まで取り組んできたことを強みとしています。</p></section>
   <section id="experience"><h2>実務経験</h2><div className="grid three">{[['Engineering','Javaを中心とした業務システム開発、クラウド基盤構築・移行、既存技術の更新、ETL・データ連携、運用保守。'],['Product Development','企画、PoC、技術選定、要件定義から実装・リリース・運用までの経験。'],['AI & Innovation','生成AIを活用した業務改善、RAGシステム導入、MCPの技術検証、AIコーディングによる開発。'],['Leadership','開発チームのリード、進捗・品質管理、業務部門・ベンダーとの調整。']].map(([title,body])=><article key={title}><h3>{title}</h3><p>{body}</p></article>)}</div><Link href="/experience/">職務経歴の概要 →</Link></section><section id="skills"><h2>技術スキル</h2><h3>実務経験</h3><p className="tags">{['Java（約10年）','Spring','Struts','HTML（8年）','JavaScript（8年）','Linux（6年）','PostgreSQL（6年）','Oracle','Snowflake（2年）','Azure（3年）','AWS（約2〜3年）','ASTERIA（6年）','GeneXus（2〜3年）','Git（6年）','GitLab','Bitbucket','AWS CodeCommit','Cursor（1年）','Claude Code（6ヶ月）','PHP','Python'].map(s=><span key={s}>{s}</span>)}</p><h3>実務プロジェクトでの関連技術</h3><p className="tags">{['Angular','Azure OpenAI','RAG','MCP','ThoughtSpot'].map(s=><span key={s}>{s}</span>)}</p><h3>実務・個人開発を含む経験</h3><p className="tags"><span>React・Next.js（1〜2年）</span></p><h3>個人開発</h3><p className="tags">{['React','TypeScript','JavaScript','Node.js','Hono','Cloudflare Workers','D1','R2','SQLite','GitHub','Codex','Rust','Tauri','Next.js（本サイト）'].map(s=><span key={s}>{s}</span>)}</p><h3>資格</h3><p>基本情報技術者 / 応用情報技術者</p></section><section><h2>開発に対する考え方</h2><p>技術ではなく課題と目的を起点にする。設計意図と判断基準を明確にし、AIを活用しながら開発者自身が品質に責任を持つ。実際に使えるものを作り、継続的に改善する。</p></section></main>}
+

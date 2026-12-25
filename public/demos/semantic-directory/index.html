@@ -1,10 +1,19 @@
-<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Semantic Directory | 探索デモ</title><link rel="stylesheet" href="demo.css"></head><body>
-<header><div class="identity"><span class="logo" aria-hidden="true">S</span><div><strong>Semantic Directory</strong><small>文書探索 / ブラウザ体験版</small></div></div><form id="search" role="search"><label class="sr-only" for="query">文書の内容を検索</label><input id="query" placeholder="文書の内容を検索" value="緊急購買" maxlength="100"><button type="submit">検索</button></form><a class="back" href="/works/semantic-directory/">作品詳細</a></header>
-<div class="notice"><span>合成文書10件の語彙検索デモ · 検索 → 文書を選択 → 原文確認</span><span>実ファイル・AIモデル非接続</span></div>
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>Semantic Directory | 情報の地図</title><link rel="stylesheet" href="demo.css?v=sd03"></head>
+<body>
+<header class="topbar"><div class="identity"><div class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></div><div><strong>Semantic Directory</strong><small>情報の地図 / ブラウザ体験版</small></div></div><form id="search" role="search"><label class="sr-only" for="query">文書の内容を検索</label><input id="query" placeholder="例：委託先へのデータ持ち出し承認" maxlength="100"><button type="submit">探索</button><button type="button" id="clear-search" aria-label="検索解除">×</button></form><a href="/works/semantic-directory/" class="back">作品詳細 ↗</a></header>
+<div class="guide"><div><strong>保存場所ではなく、意味と関係から探す。</strong><p>地図のカテゴリを選ぶ → 同じ原本を別のカテゴリから開く → 原文を確認する。</p></div><button id="try-example" type="button">探索例を試す <span aria-hidden="true">→</span></button></div>
+<div class="notice"><span>合成文書12件・固定語彙ルールによる分類と関連度のコンセプトデモ</span><span>実AI・実ファイル・外部送信なし</span></div>
 <main class="workspace">
-<aside class="sidebar"><div class="section-head">ライブラリ</div><p class="library"><span class="dot"></span> 合成文書サンプル</p><h2>カテゴリ</h2><div id="categories" class="categories"></div><h2>検索例</h2><div id="examples" class="examples"></div></aside>
-<section class="results"><div class="panel-head"><div><h1 id="heading">検索結果</h1><p id="count" aria-live="polite"></p></div><button id="reset" class="ghost">すべて表示</button></div><div id="results" class="result-list"></div></section>
-<section class="preview" id="preview" aria-labelledby="preview-heading"><div class="panel-head"><h2 id="preview-heading">原文プレビュー</h2><span class="chip">サンプル</span></div><div id="source"></div><div class="related"><h2>関連するカテゴリ</h2><p>共通語でつながるカテゴリを選ぶと、そのカテゴリの文書一覧へ移動します。</p><div id="related" class="examples"></div></div></section>
-</main>
-<footer>独立した合成データのデモです。デスクトップ版の検索エンジンやAIによる結果とは異なります。</footer>
-<script type="module" src="demo.mjs"></script></body></html>
+<aside class="sidebar"><div class="side-heading"><span>ワークスペース</span><strong>サンプル業務文書</strong><small id="library-count">原本 12件</small></div><div class="side-section"><h2>意味カテゴリ</h2><div id="categories"></div></div><div class="side-section"><h2>元のフォルダ</h2><p>原本は移動・複製しません</p><div id="folders"></div></div></aside>
+<div class="explorer">
+<div class="toolrow"><div class="crumb"><button type="button" id="back-step" title="前の探索状態へ">← 戻る</button><span id="breadcrumb">情報の地図</span></div><button id="reset" type="button" class="secondary">初期状態へ</button></div>
+<section class="map-panel" aria-label="情報の地図"><div class="map-top"><div><h1>ディレクトリマップ</h1><p id="map-hint">カテゴリを選ぶと、その情報領域の文書が表示されます。</p></div><div class="view-tabs" role="group" aria-label="表示切り替え"><button type="button" id="map-mode" aria-pressed="true">意味マップ</button><button type="button" id="tree-mode" aria-pressed="false">元のフォルダ</button></div></div>
+<div id="map-content"><div class="map-canvas" id="map-canvas"><div id="graph"></div></div><div class="map-controls"><div class="legend"><span><i class="solid"></i>共有原本</span><span><i class="dashed"></i>語彙の関連</span><span><i class="highlight"></i>検索ヒット</span></div><button id="expand" type="button" class="secondary" aria-pressed="false">全体図を拡大</button></div><div id="edge-info" class="edge-info" aria-live="polite"></div><div id="file-map" class="file-map" hidden></div></div>
+<div id="tree-content" hidden><p class="tree-explain">従来の保存場所では各文書は1つのフォルダにあります。意味マップへ戻ると、同じ原本を別の角度から探索できます。</p><div id="folder-tree"></div></div>
+</section>
+<section class="results" aria-labelledby="results-title"><div class="panel-head"><div><h2 id="results-title">すべての文書</h2><p id="count" aria-live="polite"></p></div><button class="secondary" id="all-docs" type="button">すべて表示</button></div><div id="results" class="result-list"></div></section>
+</div>
+<aside class="preview" id="preview" aria-labelledby="preview-heading"><div class="panel-head"><h2 id="preview-heading">原文プレビュー</h2><span class="chip">読み取り専用</span></div><div id="source"></div><section class="related-map"><div class="panel-head"><div><h2>ミニマップ</h2><p>現在地と関連領域</p></div><button class="secondary" id="show-full" type="button">全体図 ↗</button></div><div id="mini-graph"></div><p class="hint">ノードを選んで別カテゴリへ移動</p></section></aside></main>
+<footer>これは探索体験の独立した試作です。自動分類・意味の近さは固定語彙で再現しており、製品版のAI推論や原本照合ではありません。分類変更はこの画面内だけで、再読み込みで戻ります。</footer>
+<script type="module" src="demo.mjs?v=sd03"></script></body></html>
