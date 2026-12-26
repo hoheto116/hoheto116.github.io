@@ -10,14 +10,14 @@ export default function Home(){return <main className="portfolio-home">
     <h2>個人開発プロダクト</h2>
     <div className="home-work-grid">
       <article className="home-work-card" data-product="spatial-canvas">
-        <Link href="/works/spatial-canvas/" className="work-cover" aria-label="Spatial Canvasの作品詳細">
-          <img src="/images/spatial-canvas/demo-3d.jpg?v=616ff2b" alt="Spatial Canvasの合成サンプルの立体配置" width={1440} height={900}/>
+        <Link href="/works/spatial-canvas/" className="work-cover" aria-label="くらしドラフトの作品詳細">
+          <img src="/images/spatial-canvas/kurashi-top-1440.png" alt="くらしドラフトの合成サンプルの立体配置" width={1440} height={900}/>
         </Link>
         <div className="work-card-copy">
           <p className="eyebrow">操作デモ公開</p>
-          <h3>Spatial Canvas</h3>
+          <h3>くらしドラフト</h3>
           <p>2D・3Dで家具を配置し、人物目線で動線や使い心地を確認。商品候補と購入予定額も比較できます。</p>
-          <div className="work-card-actions"><a className="feature-primary" href="/demos/spatial-canvas/index.html?v=req24-20261222">デモを体験する</a><Link href="/works/spatial-canvas/">作品詳細</Link></div>
+          <div className="work-card-actions"><a className="feature-primary" href="/demos/spatial-canvas/index.html?v=kurashi-draft-20261227">デモを体験する</a><Link href="/works/spatial-canvas/">作品詳細</Link></div>
           <small>登録不要 · 合成サンプル · ブラウザー内保存</small>
         </div>
       </article>

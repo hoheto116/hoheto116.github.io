@@ -1,24 +1,24 @@
 import Link from 'next/link';
 
-const demo = '/demos/spatial-canvas/index.html?v=portfolio-eye-359c1c6';
+const demo = '/demos/spatial-canvas/index.html?v=kurashi-draft-20261227';
 const image = '/images/spatial-canvas/';
 
 export default function SpatialCanvasPage() {
   return <main>
     <section className="hero">
       <p className="eyebrow">CASE STUDY / INTERACTIVE DEMO</p>
-      <h1>Spatial Canvas<span>家具を置き、暮らしを試し、購入を決める。</span></h1>
+      <h1>くらしドラフト<span>3D家具配置・暮らしシミュレーター</span></h1>
       <p>間取りをもとに家具を自由に配置し、3Dで空間を体験しながら、商品候補と購入予算を比較する生活空間設計アプリです。</p>
       <a className="feature-primary" href={demo}>操作デモを開く</a>
       <p>PC・スマートフォン対応 · 登録不要 · 合成サンプルで体験できます。</p>
       <div className="screen-grid" aria-label="家具配置と3Dでの空間確認">
-        <figure><img src={image+'portfolio-living-2d.png'} alt="ソファ、ローテーブル、テレビ台などを配置したリビングの2D画面" width={1440} height={900} style={{width:'100%',height:'auto'}}/><figcaption>2D配置 — 部屋の寸法と家具の位置関係を確認。</figcaption></figure>
-        <figure><img src={image+'portfolio-living-3d.png'} alt="同じリビングの家具配置を3Dで表示" width={1440} height={900} style={{width:'100%',height:'auto'}}/><figcaption>3D表示 — 上から家具の立体形状と配置を確認。</figcaption></figure>
+        <figure><img src={image+'kurashi-editor-1440.png'} alt="くらしドラフトの新UIで家具を配置した2D画面" width={1440} height={900} style={{width:'100%',height:'auto'}}/><figcaption>2D配置 — 部屋の寸法と家具の位置関係を確認。</figcaption></figure>
+        <figure><img src={image+'kurashi-top-1440.png'} alt="同じサンプル間取りの3D俯瞰画面" width={1440} height={900} style={{width:'100%',height:'auto'}}/><figcaption>3D表示 — 上から家具の立体形状と配置を確認。</figcaption></figure>
       </div>
     </section>
     <section>
       <h2>コンセプト</h2>
-      <p>暮らしの空間づくりでは、家具の寸法、レイアウト、商品、購入予算を別々に検討する必要があります。Spatial Canvasは、それらをひとつの空間モデルで管理し、購入前に「この部屋でどう暮らせるか」を試せる体験を目指します。</p>
+      <p>暮らしの空間づくりでは、家具の寸法、レイアウト、商品、購入予算を別々に検討する必要があります。くらしドラフトは、それらをひとつの空間モデルで管理し、購入前に「この部屋でどう暮らせるか」を試せる体験を目指します。</p>
       <h2>想定の使い方</h2>
       <h3>1. 部屋に家具を配置する</h3>
       <p>検討中の物件の間取りを手で登録／選択。家具ライブラリからドラッグ＆ドロップで配置。配置後に家具を選び、タイプや色をプレビュー付きの設定から変更。ハンドルで幅・奥行きや向きを調整し、干渉を確認できます。スマートフォンではカテゴリ別パレットからタップでも追加できます。テレビをテレビ台に載せ、ドア・窓・コンセントを壁面に配置して、家具との位置関係を検討できます。</p>

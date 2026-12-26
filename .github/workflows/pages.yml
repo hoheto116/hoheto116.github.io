@@ -1,6 +1,8 @@
 name: Deploy portfolio to GitHub Pages
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
 permissions:
   contents: read
   pages: write
@@ -10,6 +12,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   build:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[deploy-kurashi-portfolio]')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -17,10 +20,13 @@ jobs:
         with:
           node-version: 24
       - run: npm install --no-audit --no-fund
-      - run: npm install --no-save --package-lock=false --no-audit --no-fund three@0.180.0
+      - run: npm install --no-save --package-lock=false --no-audit --no-fund three@0.180.0 playwright@1.51.1
       - run: node scripts/prepare-spatial-demo.mjs
       - run: npm run build
       - run: npm run typecheck
+      - run: npx playwright install --with-deps chromium
+      - run: node scripts/verify-spatial-demo.mjs
+      - run: node scripts/verify-spatial-living.mjs
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
@@ -35,3 +41,4 @@ jobs:
       - name: Deploy
         id: deployment
         uses: actions/deploy-pages@v4
+
